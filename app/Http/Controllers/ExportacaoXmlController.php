@@ -104,7 +104,9 @@ class ExportacaoXmlController extends Controller
         $escolas = $this->getEscolas($ano, $instituicaoId);
         if ($escolas->isEmpty()) {
             return response()->json(['erro' => 'Nenhuma escola encontrada.'], 404);
-        } 
+        }
+
+        $ultimaMatriculaPorAluno = $this->getUltimaMatriculaPorAluno($ano, $mes, $instituicaoId);
 
         foreach ($escolas as $escola) {
 
@@ -193,6 +195,11 @@ class ExportacaoXmlController extends Controller
                                 $this->alerts[] = '     - Aluno ' . $matricula->nome . ' (CPF: ' . $matricula->cpf . ') excluído do 2º semestre EJA por ter matrícula ativa no 1º semestre.';
                                 continue; // Pula alunos que tiveram matrícula ativa no 1º semestre EJA
                             }
+                        }
+
+                        if ((int) ($ultimaMatriculaPorAluno[$matricula->ref_cod_aluno] ?? 0) !== (int) $matricula->cod_matricula) {
+                            $this->alerts[] = '     - Aluno ' . $matricula->nome . ' (matrícula ' . $matricula->cod_matricula . ') ignorado: exportada somente a última matrícula do aluno.';
+                            continue;
                         }
 
                         $aluno_curso_situacao = $matricula->cpf . '-' . $curso_sigla . '-' . $matricula->data_cancelamento . '-' . $matricula->aprovado;
@@ -551,6 +558,33 @@ class ExportacaoXmlController extends Controller
     }
 
     /**
+     * cod_matricula mais recente de cada aluno no ano, até o mês da exportação.
+     *
+     * @return array<int, int>
+     */
+    private function getUltimaMatriculaPorAluno($ano, $mes, int $instituicaoId): array
+    {
+        $rows = DB::select(
+            'SELECT DISTINCT ON (m.ref_cod_aluno) m.ref_cod_aluno, m.cod_matricula
+             FROM pmieducar.matricula m
+             INNER JOIN pmieducar.escola e ON e.cod_escola = m.ref_ref_cod_escola
+             WHERE m.ativo = 1
+               AND m.ano = ?
+               AND e.ref_cod_instituicao = ?
+               AND date_trunc(\'month\', m.data_matricula) <= date_trunc(\'month\', make_date(?, ?, 1))
+             ORDER BY m.ref_cod_aluno, m.data_matricula DESC, m.cod_matricula DESC',
+            [$ano, $instituicaoId, $ano, $mes]
+        );
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[$row->ref_cod_aluno] = $row->cod_matricula;
+        }
+
+        return $map;
+    }
+
+    /**
      * Contas faltas por mês
      */
     private function queryMatriculasPorTurmaESerie($cod_turma, $cod_serie, $ano, $mes)
@@ -597,13 +631,13 @@ class ExportacaoXmlController extends Controller
             ->where('fisica.ativo', '=', 1)
             ->where(function ($q) {
                 $q->where('matricula_turma.ativo', 1)
-                ->orWhere(function ($q2) {                    
+                ->orWhere(function ($q2) {
                     $q2->where('matricula_turma.transferido', true)
                         ->orWhere('matricula_turma.remanejado', true)
                         ->orWhere('matricula_turma.reclassificado', true)
                         ->orWhere('matricula_turma.abandono', true)
                         ->orWhere('matricula_turma.falecido', true);
-                });                
+                });
             });
     }
 
