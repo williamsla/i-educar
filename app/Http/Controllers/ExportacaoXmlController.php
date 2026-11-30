@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 
 use App_Model_MatriculaSituacao;
 use App\Process;
+use iEducar\Modules\Educacenso\Model\TipoAtendimentoTurma;
 use App\Services\Siap\SiapExportService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -106,7 +107,7 @@ class ExportacaoXmlController extends Controller
             return response()->json(['erro' => 'Nenhuma escola encontrada.'], 404);
         }
 
-        $ultimaMatriculaPorAluno = $this->getUltimaMatriculaPorAluno($ano, $mes, $instituicaoId);
+        $ultimaMatriculaPorAlunoEscola = $this->getUltimaMatriculaPorAlunoEscola($ano, $mes, $instituicaoId);
 
         foreach ($escolas as $escola) {
 
@@ -197,9 +198,14 @@ class ExportacaoXmlController extends Controller
                             }
                         }
 
-                        if ((int) ($ultimaMatriculaPorAluno[$matricula->ref_cod_aluno] ?? 0) !== (int) $matricula->cod_matricula) {
-                            $this->alerts[] = '     - Aluno ' . $matricula->nome . ' (matrícula ' . $matricula->cod_matricula . ') ignorado: exportada somente a última matrícula do aluno.';
-                            continue;
+                        $ehAee = $this->matriculaEhAee($turma->tipo_atendimento ?? null, $serie->nm_serie ?? null, $serie->idSerie ?? null);
+                        if (!$ehAee) {
+                            $chaveAlunoEscola = $matricula->ref_cod_aluno . ':' . $escola->cod_escola;
+                            $ultimaMatricula = $ultimaMatriculaPorAlunoEscola[$chaveAlunoEscola] ?? null;
+                            if ($ultimaMatricula !== null && (int) $ultimaMatricula !== (int) $matricula->cod_matricula) {
+                                $this->alerts[] = '     - Aluno ' . $matricula->nome . ' (matrícula ' . $matricula->cod_matricula . ') ignorado: na mesma escola, exportada somente a última matrícula.';
+                                continue;
+                            }
                         }
 
                         $aluno_curso_situacao = $matricula->cpf . '-' . $curso_sigla . '-' . $matricula->data_cancelamento . '-' . $matricula->aprovado;
@@ -406,6 +412,7 @@ class ExportacaoXmlController extends Controller
                 'turma.turma_turno_id AS turno',
                 'turma.ano',
                 'turma.multiseriada',
+                'turma.tipo_atendimento',
             )
             ->where('turma.ano', '=', $ano)
             ->where('turma.ref_ref_cod_escola', '=', $codEscola)
@@ -558,30 +565,90 @@ class ExportacaoXmlController extends Controller
     }
 
     /**
-     * cod_matricula mais recente de cada aluno no ano, até o mês da exportação.
+     * Matrícula mais recente de cada aluno em cada escola, sem contar AEE.
+     * AEE é mantida à parte. A chave é "cod_aluno:cod_escola".
      *
-     * @return array<int, int>
+     * @return array<string, int>
      */
-    private function getUltimaMatriculaPorAluno($ano, $mes, int $instituicaoId): array
+    private function getUltimaMatriculaPorAlunoEscola($ano, $mes, int $instituicaoId): array
     {
         $rows = DB::select(
-            'SELECT DISTINCT ON (m.ref_cod_aluno) m.ref_cod_aluno, m.cod_matricula
+            'SELECT DISTINCT ON (m.ref_cod_aluno, t.ref_ref_cod_escola)
+                    m.ref_cod_aluno,
+                    t.ref_ref_cod_escola AS cod_escola,
+                    m.cod_matricula
              FROM pmieducar.matricula m
-             INNER JOIN pmieducar.escola e ON e.cod_escola = m.ref_ref_cod_escola
+             INNER JOIN pmieducar.matricula_turma mt ON mt.ref_cod_matricula = m.cod_matricula
+             INNER JOIN pmieducar.turma t ON t.cod_turma = mt.ref_cod_turma
+             INNER JOIN pmieducar.escola e ON e.cod_escola = t.ref_ref_cod_escola
+             INNER JOIN pmieducar.serie s ON s.cod_serie = m.ref_ref_cod_serie
+             INNER JOIN pmieducar.aluno a ON a.cod_aluno = m.ref_cod_aluno
+             INNER JOIN cadastro.fisica f ON f.idpes = a.ref_idpes
              WHERE m.ativo = 1
                AND m.ano = ?
+               AND t.ano = ?
+               AND t.ativo = 1
+               AND a.ativo = 1
+               AND f.ativo = 1
                AND e.ref_cod_instituicao = ?
+               AND e.ativo = \'1\'
                AND date_trunc(\'month\', m.data_matricula) <= date_trunc(\'month\', make_date(?, ?, 1))
-             ORDER BY m.ref_cod_aluno, m.data_matricula DESC, m.cod_matricula DESC',
-            [$ano, $instituicaoId, $ano, $mes]
+               AND NOT (' . TipoAtendimentoTurma::AEE . ' = ANY(COALESCE(t.tipo_atendimento, ARRAY[]::integer[])))
+               AND LOWER(COALESCE(s.nm_serie, \'\')) NOT LIKE \'%aee%\'
+               AND LOWER(COALESCE(s.descricao, \'\')) NOT LIKE \'%aee%\'
+               AND (
+                    mt.ativo = 1
+                    OR mt.transferido IS TRUE
+                    OR mt.remanejado IS TRUE
+                    OR mt.reclassificado IS TRUE
+                    OR mt.abandono IS TRUE
+                    OR mt.falecido IS TRUE
+               )
+               AND (
+                    (COALESCE(t.multiseriada, 0) <> 1 AND m.ref_ref_cod_serie = t.ref_ref_cod_serie)
+                    OR (
+                        t.multiseriada = 1
+                        AND EXISTS (
+                            SELECT 1
+                            FROM turma_serie ts
+                            WHERE ts.turma_id = t.cod_turma
+                              AND ts.serie_id = m.ref_ref_cod_serie
+                        )
+                    )
+               )
+             ORDER BY m.ref_cod_aluno, t.ref_ref_cod_escola, m.data_matricula DESC, m.cod_matricula DESC',
+            [$ano, $ano, $instituicaoId, $ano, $mes]
         );
 
         $map = [];
         foreach ($rows as $row) {
-            $map[$row->ref_cod_aluno] = $row->cod_matricula;
+            $map[$row->ref_cod_aluno . ':' . $row->cod_escola] = $row->cod_matricula;
         }
 
         return $map;
+    }
+
+    private function matriculaEhAee($tipoAtendimento, ?string $nmSerie, ?string $descricaoSerie = null): bool
+    {
+        foreach ([$nmSerie, $descricaoSerie] as $texto) {
+            if (is_string($texto) && str_contains(mb_strtolower($texto), 'aee')) {
+                return true;
+            }
+        }
+
+        $valores = [];
+        if (is_array($tipoAtendimento)) {
+            $valores = array_map('intval', $tipoAtendimento);
+        } elseif (is_string($tipoAtendimento)) {
+            $limpo = trim($tipoAtendimento, '{}');
+            if ($limpo !== '') {
+                $valores = array_map('intval', explode(',', $limpo));
+            }
+        } elseif ($tipoAtendimento !== null && $tipoAtendimento !== '') {
+            $valores = [(int) $tipoAtendimento];
+        }
+
+        return in_array(TipoAtendimentoTurma::AEE, $valores, true);
     }
 
     /**
