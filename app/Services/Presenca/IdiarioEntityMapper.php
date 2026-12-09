@@ -56,13 +56,18 @@ class IdiarioEntityMapper
         return isset($row->id) ? (int) $row->id : null;
     }
 
-    private function assertConfigured(): void
+    public function isConfigured(): bool
     {
         $cfg = config('database.connections.idiario');
         $temUrl = !empty($cfg['url']);
         $temHost = !empty($cfg['host']) && !empty($cfg['database']) && !empty($cfg['username']);
 
-        if ($temUrl || $temHost) {
+        return $temUrl || $temHost;
+    }
+
+    private function assertConfigured(): void
+    {
+        if ($this->isConfigured()) {
             return;
         }
 

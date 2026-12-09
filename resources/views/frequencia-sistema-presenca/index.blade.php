@@ -30,7 +30,8 @@
             <tr>
                 <td class="formlttd" colspan="2">
                     Gera o PDF de faltas mensais por aluno.
-                    Série e turma são opcionais; sem esses filtros o relatório traz todas as turmas da escola.
+                    Deixe série e turma em branco para gerar o relatório da escola inteira.
+                    O filtro de série ou turma exige a conexão com o banco do i-Diário; sem ela, o PDF sai com todas as turmas da escola.
                 </td>
             </tr>
             <tr id="tr_nm_ano">
@@ -65,19 +66,19 @@
             <tr id="tr_nm_curso">
                 <td class="formlttd" valign="top"><span class="form">Curso</span></td>
                 <td class="formlttd" valign="top">
-                    @include('form.select-course')
+                    @include('form.select-course', ['noAutocomplete' => true])
                 </td>
             </tr>
             <tr id="tr_nm_serie">
                 <td class="formmdtd" valign="top"><span class="form">Série</span></td>
                 <td class="formmdtd" valign="top">
-                    @include('form.select-grade')
+                    @include('form.select-grade', ['noAutocomplete' => true])
                 </td>
             </tr>
             <tr id="tr_nm_turma">
                 <td class="formlttd" valign="top"><span class="form">Turma</span></td>
                 <td class="formlttd" valign="top">
-                    @include('form.select-school-class')
+                    @include('form.select-school-class', ['noAutocomplete' => true])
                 </td>
             </tr>
             <tr id="tr_meses">

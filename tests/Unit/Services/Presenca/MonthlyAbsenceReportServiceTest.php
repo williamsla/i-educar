@@ -69,6 +69,11 @@ class MonthlyAbsenceReportServiceTest extends TestCase
         ]);
 
         $mapper = new class extends IdiarioEntityMapper {
+            public function isConfigured(): bool
+            {
+                return true;
+            }
+
             public function gradeId(int $codSerie): ?int
             {
                 return 10;
@@ -94,6 +99,39 @@ class MonthlyAbsenceReportServiceTest extends TestCase
             $data = $request->data();
 
             return $data['serie_id'] === 10 && $data['turma_id'] === 55 && $data['exibir_sem_faltas'] === 1;
+        });
+    }
+
+    public function test_sem_banco_do_idiario_gera_a_escola_inteira_mesmo_com_serie_e_turma(): void
+    {
+        config()->set('legacy.config.url_diario_professor', 'https://idiario.exemplo.gov.br');
+        config()->set('legacy.apis.access_key', 'segredo');
+        config()->set('database.connections.idiario.url', null);
+        config()->set('database.connections.idiario.host', null);
+        config()->set('database.connections.idiario.database', null);
+        config()->set('database.connections.idiario.username', null);
+
+        Http::fake([
+            'https://idiario.exemplo.gov.br/*' => Http::response('%PDF-escola', 200, ['Content-Type' => 'application/pdf']),
+        ]);
+
+        $pdf = (new MonthlyAbsenceReportService(new IdiarioEntityMapper()))->generate([
+            'cod_escola' => 12345,
+            'ano' => 2026,
+            'meses' => [2],
+            'ordenar' => 'nome',
+            'cod_serie' => 8,
+            'cod_turma' => 9,
+        ]);
+
+        $this->assertSame('%PDF-escola', $pdf['body']);
+
+        Http::assertSent(function ($request) {
+            $data = $request->data();
+
+            return $data['cod_escola'] === '12345'
+                && !array_key_exists('serie_id', $data)
+                && !array_key_exists('turma_id', $data);
         });
     }
 

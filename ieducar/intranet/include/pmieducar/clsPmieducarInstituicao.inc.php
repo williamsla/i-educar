@@ -191,7 +191,8 @@ class clsPmieducarInstituicao extends Model
             bloquear_vinculo_professor_sem_alocacao_escola,
             permitir_matricula_fora_periodo_letivo,
             ordenar_alunos_sequencial_enturmacao,
-            obrigar_telefone_pessoa
+            obrigar_telefone_pessoa,
+            assinatura
         ';
 
         if (is_numeric($ref_usuario_cad)) {

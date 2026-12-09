@@ -154,9 +154,14 @@ class Portabilis_Report_ReportFactoryPHPJasper extends Portabilis_Report_ReportF
 
         $builder = new JasperPHP($resourceDir);
 
-        // Compila o arquivo .jrxml caso o arquivo .jasper não exista.
+        // Compila quando o .jasper não existe ou o .jrxml (ex.: overlay do cdn-config) é mais novo.
+        // Um .jasper antigo sem o parâmetro assinatura faz o JasperStarter falhar.
 
-        if (file_exists($jasperFile) === false) {
+        $jrxmlIsNewer = file_exists($jrxmlFile)
+            && file_exists($jasperFile)
+            && filemtime($jrxmlFile) > filemtime($jasperFile);
+
+        if (file_exists($jasperFile) === false || $jrxmlIsNewer) {
             if (file_exists($jrxmlFile)) {
                 // redirect_output=true para stderr do Java ir para o mesmo pipe que o exec() captura
                 if (is_writable($resourceDir)) {
@@ -170,7 +175,7 @@ class Portabilis_Report_ReportFactoryPHPJasper extends Portabilis_Report_ReportF
                     $jasperFile = $compileBase . '.jasper';
                     $tempCompiledJasper = $jasperFile;
                 }
-            } else {
+            } elseif (file_exists($jasperFile) === false) {
                 // FALLBACK PARA HTML
                 return $this->renderHtmlFallback($report);
             }

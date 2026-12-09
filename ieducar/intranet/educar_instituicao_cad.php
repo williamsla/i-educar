@@ -2,6 +2,9 @@
 
 use App\Menu;
 use App\Models\State;
+use App\Services\Reports\InstitutionSignature;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 return new class extends clsCadastro
 {
@@ -108,6 +111,10 @@ return new class extends clsCadastro
     public $ordenar_alunos_sequencial_enturmacao;
 
     public $obrigar_telefone_pessoa;
+
+    public $assinatura;
+
+    public $excluir_assinatura;
 
     public function Inicializar()
     {
@@ -306,6 +313,7 @@ return new class extends clsCadastro
         $this->campoCheck(nome: 'exigir_dados_socioeconomicos', campo: 'Exigir dados socioeconômicos na reserva de vaga para turno integral', valor: $this->exigir_dados_socioeconomicos);
 
         $this->campoRotulo(nome: 'relatorios', campo: '<b>Relatórios</b>');
+        $this->campoAssinaturaMunicipio();
         $this->campoCheck(nome: 'permissao_filtro_abandono_transferencia', campo: 'Não permitir a apresentação de alunos que deixaram de frequentar ou que foram transferidos na emissão do relatório de frequência', valor: $this->permissao_filtro_abandono_transferencia);
         $this->campoCheck(nome: 'altera_atestado_para_declaracao', campo: 'Alterar nome do título do menu e relatórios de Atestado para Declaração', valor: $this->altera_atestado_para_declaracao);
         $this->campoCheck(nome: 'exibir_apenas_professores_alocados', campo: 'Exibir apenas professores alocados nos filtros de emissão do Diário de classe', valor: $this->exibir_apenas_professores_alocados);
@@ -461,8 +469,13 @@ return new class extends clsCadastro
         $obj->ordenar_alunos_sequencial_enturmacao = !is_null($this->ordenar_alunos_sequencial_enturmacao);
         $obj->obrigar_telefone_pessoa = !is_null($this->obrigar_telefone_pessoa);
 
+        if (!$this->validarAssinaturaMunicipio()) {
+            return false;
+        }
+
         $editou = $obj->edita();
         if ($editou) {
+            $this->persistirAssinaturaMunicipio();
             if (is_null($this->altera_atestado_para_declaracao)) {
                 Menu::changeMenusToAttestation();
             } else {
@@ -481,6 +494,78 @@ return new class extends clsCadastro
     public function Excluir()
     {
         $this->simpleRedirect('educar_instituicao_lst.php');
+    }
+
+    public function campoAssinaturaMunicipio()
+    {
+        $url = (new InstitutionSignature)->publicUrl($this->assinatura);
+        if ($url !== '') {
+            $this->campoRotulo(
+                nome: 'assinatura_atual',
+                campo: 'Assinatura atual do município',
+                valor: '<img height="48" alt="Assinatura do município" src="' . e($url) . '"/>'
+            );
+            $this->inputsHelper()->checkbox(attrName: 'excluir_assinatura', inputOptions: [
+                'label' => 'Excluir a assinatura do município',
+            ]);
+            $this->campoArquivo(
+                nome: 'assinatura_arquivo',
+                campo: 'Trocar assinatura do município',
+                valor: '',
+                tamanho: 40,
+                descricao: '<br/><span style="font-style: italic; font-size: 10px;">* Formatos jpeg, jpg, png e gif. Tamanho máximo: 2MB. Usada na carteira de estudante. Sem anexo, a linha fica em branco para assinatura manual.</span>'
+            );
+
+            return;
+        }
+
+        $this->campoArquivo(
+            nome: 'assinatura_arquivo',
+            campo: 'Assinatura do município',
+            valor: '',
+            tamanho: 40,
+            descricao: '<br/><span style="font-style: italic; font-size: 10px;">* Formatos jpeg, jpg, png e gif. Tamanho máximo: 2MB. Usada na carteira de estudante. Sem anexo, a linha fica em branco para assinatura manual.</span>'
+        );
+    }
+
+    private function validarAssinaturaMunicipio(): bool
+    {
+        $file = $_FILES['assinatura_arquivo'] ?? null;
+        if (empty($file['name'])) {
+            return true;
+        }
+
+        $file['name'] = mb_strtolower((string) $file['name'], 'UTF-8');
+        $_FILES['assinatura_arquivo']['name'] = $file['name'];
+        $picture = new PictureController(imageFile: $file, maxWidth: 900, maxHeight: 400);
+        if ($picture->validatePicture()) {
+            return true;
+        }
+
+        $this->mensagem = $picture->getErrorMessage();
+
+        return false;
+    }
+
+    private function persistirAssinaturaMunicipio(): void
+    {
+        $service = new InstitutionSignature;
+        $file = $_FILES['assinatura_arquivo'] ?? null;
+        $institutionId = (int) $this->cod_instituicao;
+
+        if (!empty($file['name'])) {
+            $path = $service->store($institutionId, $file);
+            DB::table('pmieducar.instituicao')
+                ->where('cod_instituicao', $institutionId)
+                ->update(['assinatura' => $path]);
+        } elseif ($this->excluir_assinatura === 'on') {
+            $service->deleteStored($institutionId);
+            DB::table('pmieducar.instituicao')
+                ->where('cod_instituicao', $institutionId)
+                ->update(['assinatura' => null]);
+        }
+
+        Cache::forget('instituicao_' . $institutionId);
     }
 
     public function makeExtra()

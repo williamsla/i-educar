@@ -62,12 +62,17 @@ class MonthlyAbsenceReportService
             'locale' => 'pt-BR',
         ];
 
+        // Sem o banco do i-Diário não há como converter série/turma. O relatório segue da escola inteira.
+        if (!$this->mapper->isConfigured()) {
+            return $query;
+        }
+
         if (!empty($filters['cod_serie'])) {
             $serieId = $this->mapper->gradeId((int) $filters['cod_serie']);
 
             if ($serieId === null) {
                 throw new MonthlyAbsenceReportException(
-                    'Não foi possível localizar a série no i-Diário. Gere o relatório sem o filtro de série ou verifique a sincronização.'
+                    'Não foi possível localizar a série no i-Diário. Deixe o filtro de série em branco para gerar o relatório da escola inteira.'
                 );
             }
 
@@ -79,7 +84,7 @@ class MonthlyAbsenceReportService
 
             if ($turmaId === null) {
                 throw new MonthlyAbsenceReportException(
-                    'Não foi possível localizar a turma no i-Diário. Gere o relatório sem o filtro de turma ou verifique a sincronização.'
+                    'Não foi possível localizar a turma no i-Diário. Deixe o filtro de turma em branco para gerar o relatório da escola inteira.'
                 );
             }
 
