@@ -2,6 +2,7 @@
 
 namespace Tests\Api;
 
+use App\Models\LegacyDisciplineAcademicYear;
 use App_Model_MatriculaSituacao;
 use Database\Factories\LegacyEvaluationRuleFactory;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -44,8 +45,9 @@ class ConceptualScoreAbsenceTest extends TestCase
     }
 
     /**
-     * frequencia_da_matricula usa a carga horária da série (800) e hora-aula 0,75.
-     * 80 faltas: 100 - (80 * 0,75 * 100 / 800) = 92,5%, acima dos 75%.
+     * A frequência geral soma a carga das disciplinas da matrícula (4 x 100 = 400),
+     * e não a carga da série (800). Hora-aula 0,75.
+     * 80 faltas: 100 - (80 * 0,75 * 100 / 400) = 85%, acima dos 75%.
      */
     public function test_component_absences_do_not_reprove_when_frequency_stays_above_minimum()
     {
@@ -72,10 +74,42 @@ class ConceptualScoreAbsenceTest extends TestCase
     }
 
     /**
-     * Com carga horária da série em 400, 160 faltas e hora-aula 0,75:
-     * 100 - (160 * 0,75 * 100 / 400) = 70%, abaixo dos 75%.
+     * Quatro disciplinas de 100 h somam 400. A série continua em 800.
+     * 160 faltas e hora-aula 0,75: 100 - (160 * 0,75 * 100 / 400) = 70%.
+     * Pela carga da série seria 85% e o aluno não reprovaria.
      */
     public function test_component_absences_reprove_when_frequency_is_below_minimum()
+    {
+        $evaluationRule = LegacyEvaluationRuleFactory::new()->progressaoContinuadaNotaConceitual()->create([
+            'tipo_progressao' => RegraAvaliacao_Model_TipoProgressao::NAO_CONTINUADA_MEDIA_PRESENCA,
+            'tipo_presenca' => RegraAvaliacao_Model_TipoPresenca::POR_COMPONENTE,
+            'porcentagem_presenca' => 75,
+        ]);
+
+        $enrollment = $this->getCommonFakeData($evaluationRule);
+        $schoolClass = $enrollment->schoolClass;
+        $school = $schoolClass->school;
+        $registration = $enrollment->registration;
+
+        $this->createStages($school, 2);
+        $this->createDisciplines($schoolClass, 4);
+
+        $response = null;
+
+        foreach ($schoolClass->refresh()->disciplines as $discipline) {
+            $response = $this->postAbsence($enrollment, $discipline->id, 1, 40);
+        }
+
+        $this->assertEquals('Reprovado por faltas', $response->situacao);
+        $this->assertEquals(App_Model_MatriculaSituacao::REPROVADO_POR_FALTAS, $registration->refresh()->aprovado);
+    }
+
+    /**
+     * A série está em 400 h, mas as quatro disciplinas somam 800 h.
+     * 160 faltas e hora-aula 0,75: 100 - (160 * 0,75 * 100 / 800) = 85%.
+     * Pela carga da série seria 70% e o aluno reprovaria.
+     */
+    public function test_extra_discipline_workload_keeps_frequency_above_minimum()
     {
         $evaluationRule = LegacyEvaluationRuleFactory::new()->progressaoContinuadaNotaConceitual()->create([
             'tipo_progressao' => RegraAvaliacao_Model_TipoProgressao::NAO_CONTINUADA_MEDIA_PRESENCA,
@@ -92,13 +126,17 @@ class ConceptualScoreAbsenceTest extends TestCase
         $this->createStages($school, 2);
         $this->createDisciplines($schoolClass, 4);
 
+        LegacyDisciplineAcademicYear::query()
+            ->where('ano_escolar_id', $schoolClass->grade_id)
+            ->update(['carga_horaria' => 200]);
+
         $response = null;
 
         foreach ($schoolClass->refresh()->disciplines as $discipline) {
             $response = $this->postAbsence($enrollment, $discipline->id, 1, 40);
         }
 
-        $this->assertEquals('Reprovado por faltas', $response->situacao);
-        $this->assertEquals(App_Model_MatriculaSituacao::REPROVADO_POR_FALTAS, $registration->refresh()->aprovado);
+        $this->assertEquals('Cursando', $response->situacao);
+        $this->assertEquals(App_Model_MatriculaSituacao::EM_ANDAMENTO, $registration->refresh()->aprovado);
     }
 }
