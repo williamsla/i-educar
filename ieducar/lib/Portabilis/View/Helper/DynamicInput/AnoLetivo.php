@@ -47,7 +47,7 @@ class Portabilis_View_Helper_DynamicInput_AnoLetivo extends Portabilis_View_Help
 
     protected function defaultOptions()
     {
-        return ['escolaId' => null, 'situacoes' => ['em_andamento', 'nao_iniciado', 'finalizado']];
+        return ['escolaId' => null, 'situacoes' => ['em_andamento', 'nao_iniciado', 'finalizado'], 'porEscola' => false];
     }
 
     public function anoLetivo($options = [])
@@ -56,6 +56,10 @@ class Portabilis_View_Helper_DynamicInput_AnoLetivo extends Portabilis_View_Help
 
         foreach ($this->options['situacoes'] as $situacao) {
             $this->viewInstance->appendOutput("<input type='hidden' name='situacoes_ano_letivo' value='$situacao' />");
+        }
+
+        if (!empty($this->options['porEscola'])) {
+            $this->viewInstance->appendOutput("<input type='hidden' name='ano_letivo_por_escola' value='1' />");
         }
     }
 }

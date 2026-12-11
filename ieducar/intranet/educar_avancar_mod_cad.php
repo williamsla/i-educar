@@ -39,15 +39,15 @@ return new class extends clsCadastro
 
     public function Gerar()
     {
-        $anoLetivoHelperOptions = ['situacoes' => ['em_andamento', 'nao_iniciado']];
+        $anoLetivoHelperOptions = ['situacoes' => ['em_andamento'], 'porEscola' => true];
 
-        $this->inputsHelper()->dynamic(helperNames: 'ano', inputOptions: ['label' => 'Ano anterior', 'value' => date("Y", strtotime("-1 year"))]);
+        $this->inputsHelper()->dynamic(helperNames: 'ano', inputOptions: ['label' => 'Ano anterior', 'value' => date('Y') - 1]);
         $this->inputsHelper()->dynamic(helperNames: ['instituicao', 'escola', 'curso', 'serie']);
         $this->inputsHelper()->dynamic(helperNames: 'turma', inputOptions: ['label' => 'Selecione a turma do ano anterior', 'required' => false]);
         $this->inputsHelper()->dynamic(helperNames: 'anoLetivo', inputOptions: ['label' => 'Ano destino'], helperOptions: $anoLetivoHelperOptions);
         $this->inputsHelper()->date(attrName: 'data_matricula', inputOptions: ['label' => 'Data da matricula', 'placeholder' => 'dd/mm/yyyy']);
         Portabilis_View_Helper_Application::loadJavascript(viewInstance: $this, files: [
-            $this->permitir_cursando ? '' : '/vendor/legacy/Cadastro/Assets/Javascripts/RematriculaAutomatica.js',
+            '/vendor/legacy/Cadastro/Assets/Javascripts/RematriculaAutomatica.js',
             '/vendor/legacy/Cadastro/Assets/Javascripts/RematriculaAutomaticaModal.js',
         ]);
     }
@@ -125,7 +125,7 @@ return new class extends clsCadastro
     protected function rematricularAlunos($escolaId, $cursoId, $serieId, $turmaId, $ano)
     {
         try {
-            $result = $this->selectMatriculas(escolaId: $escolaId, cursoId: $cursoId, serieId: $serieId, turmaId: $turmaId, ano: $this->ano_letivo);
+            $result = $this->selectMatriculas(escolaId: $escolaId, cursoId: $cursoId, serieId: $serieId, turmaId: $turmaId, ano: $ano);
             $alunosSemInep = $this->getAlunosSemInep(escolaId: $escolaId, cursoId: $cursoId, serieId: $serieId, turmaId: $turmaId, ano: $ano);
             $alunosComSaidaDaEscola = $this->getAlunosComSaidaDaEscola(escolaId: $escolaId, cursoId: $cursoId, serieId: $serieId, turmaId: $turmaId, ano: $ano);
             $count = 0;
@@ -183,8 +183,8 @@ return new class extends clsCadastro
 
                 $this->inputsHelper()->hidden(attrName: 'alunos_sem_inep', inputOptions: ['value' => implode(separator: ',', array: $alunosSemInep)]);
                 Session::now('error', $mensagem);
-            } elseif ($this->existeMatriculasAprovadasReprovadas(escolaId: $escolaId, cursoId: $cursoId, serieId: $serieId, turmaId: $turmaId, ano: $this->ano_letivo)) {
-                Session::now('error', 'Nenhum aluno rematriculado. Certifique-se que a turma possui alunos aprovados ou reprovados em ' . ($this->ano_letivo - 1) . '.');
+            } elseif ($this->existeMatriculasAprovadasReprovadas(escolaId: $escolaId, cursoId: $cursoId, serieId: $serieId, turmaId: $turmaId, ano: $ano)) {
+                Session::now('error', 'Nenhum aluno rematriculado. Certifique-se que a turma possui alunos aprovados ou reprovados em ' . $ano . '.');
             } else {
                 Session::now('notice', 'Os alunos desta série já encontram-se rematriculados, sendo assim, favor verificar se as enturmações já foram efetuadas em Movimentação > Enturmação.');
             }
@@ -235,7 +235,8 @@ return new class extends clsCadastro
 
     protected function selectMatriculas($escolaId, $cursoId, $serieId, $turmaId, $ano)
     {
-        $anoAnterior = $this->ano_letivo - 1;
+        $anoAnterior = (int) $ano;
+        $anoDestino = (int) $this->ano_letivo;
 
         $situacoesArray = $this->permitir_cursando
             ? array_merge(self::SITUACOES_BASE, [RegistrationStatus::ONGOING])
@@ -269,7 +270,7 @@ return new class extends clsCadastro
                 SELECT 1
                 FROM pmieducar.matricula m2
                 WHERE m2.ref_cod_aluno = m.ref_cod_aluno
-                AND m2.ano = $this->ano_letivo
+                AND m2.ano = $anoDestino
                 AND m2.ativo = 1
                 AND m2.ref_ref_cod_escola = m.ref_ref_cod_escola
             )
@@ -277,7 +278,7 @@ return new class extends clsCadastro
                 SELECT 1
                 FROM pmieducar.matricula m2
                 WHERE m2.ref_cod_aluno = m.ref_cod_aluno
-                AND m2.ano = $this->ano_letivo
+                AND m2.ano = $anoDestino
                 AND m2.ativo = 1
                 AND m2.ref_ref_cod_serie = (
                     SELECT ref_serie_destino
@@ -307,8 +308,7 @@ return new class extends clsCadastro
     {
         $objMatricula = new clsPmieducarMatriculaTurma;
         $objMatricula->setOrderby(strNomeCampo: 'nome');
-        $anoAnterior = $this->ano_letivo - 1;
-        $matriculas = $objMatricula->lista4(escolaId: $escolaId, cursoId: $cursoId, serieId: $serieId, turmaId: $turmaId, ano: $anoAnterior);
+        $matriculas = $objMatricula->lista4(escolaId: $escolaId, cursoId: $cursoId, serieId: $serieId, turmaId: $turmaId, ano: (int) $ano);
         $qtdMatriculasAprovadasReprovadas = 0;
 
         $situacoesArray = $this->permitir_cursando

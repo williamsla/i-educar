@@ -508,14 +508,53 @@ class EscolaController extends ApiCoreController
 
     protected function getEscolaAnoLetivo()
     {
+        $vazio = [
+            'ano' => null,
+            'ano_anterior' => null,
+            'ano_destino' => null,
+        ];
+
         $escolaId = $this->getRequest()->escola_id;
 
-        if (is_numeric($escolaId)) {
-            $sql = 'SELECT ano FROM pmieducar.escola_ano_letivo WHERE ref_cod_escola = $1 AND andamento = 1 AND ativo = 1 ORDER BY ano DESC;';
-            $ano = $this->fetchPreparedQuery($sql, [$escolaId]);
+        if (!is_numeric($escolaId)) {
+            return $vazio;
         }
 
-        return $ano[0];
+        $anos = $this->fetchPreparedQuery(
+            'SELECT ano, andamento
+               FROM pmieducar.escola_ano_letivo
+              WHERE ref_cod_escola = $1
+                AND ativo = 1
+              ORDER BY ano DESC',
+            [$escolaId]
+        );
+
+        $ultimoIniciado = null;
+        $anosAtivos = [];
+
+        foreach ($anos as $registro) {
+            $ano = (int) $registro['ano'];
+            $anosAtivos[] = $ano;
+
+            if ($ultimoIniciado === null && (int) $registro['andamento'] === 1) {
+                $ultimoIniciado = $ano;
+            }
+        }
+
+        if ($ultimoIniciado === null) {
+            return $vazio;
+        }
+
+        $anoAnterior = in_array($ultimoIniciado - 1, $anosAtivos, true)
+            ? $ultimoIniciado - 1
+            : $ultimoIniciado;
+
+        return [
+            0 => $anoAnterior,
+            'ano' => $anoAnterior,
+            'ano_anterior' => $anoAnterior,
+            'ano_destino' => $ultimoIniciado,
+        ];
     }
 
     protected function getDependenciaAdministrativaEscola()

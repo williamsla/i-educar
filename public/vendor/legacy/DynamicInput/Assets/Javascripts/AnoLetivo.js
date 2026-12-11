@@ -47,7 +47,9 @@
 
       resetSelect($anoLetivoField);
 
-      if ($serieField.length) {
+      var anosPorEscola = $j("input[name='ano_letivo_por_escola']").val() == '1';
+
+      if ($serieField.length && !anosPorEscola) {
         if ($escolaField.val() && $escolaField.is(':enabled') &&
               $serieField.val() && $serieField.is(':enabled')) {
 
