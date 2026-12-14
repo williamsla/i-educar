@@ -156,8 +156,9 @@ if [ "${images_changed}" = "true" ]; then
 
   compose exec -T "${php_service}" sh -lc '
     [ "${DB_CONNECTION:-}" = "pgsql" ] || { echo "ERRO: DB_CONNECTION=${DB_CONNECTION:-vazio} (esperado: pgsql)"; exit 1; }
-    [ "${CACHE_DRIVER:-}" = "redis" ] || { echo "ERRO: CACHE_DRIVER=${CACHE_DRIVER:-vazio} (esperado: redis)"; exit 1; }
-    [ "${CACHE_STORE:-}" = "redis" ] || { echo "ERRO: CACHE_STORE=${CACHE_STORE:-vazio} (esperado: redis)"; exit 1; }
+    # config/cache.php: CACHE_STORE tem precedencia; CACHE_DRIVER e o nome legado.
+    cache="${CACHE_STORE:-${CACHE_DRIVER:-}}"
+    [ "$cache" = "redis" ] || { echo "ERRO: cache=${cache:-vazio} (defina CACHE_STORE=redis no env da cidade)"; exit 1; }
     [ "${QUEUE_CONNECTION:-}" = "redis" ] || { echo "ERRO: QUEUE_CONNECTION=${QUEUE_CONNECTION:-vazio} (esperado: redis)"; exit 1; }
   '
 
