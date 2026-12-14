@@ -28,7 +28,8 @@ services:
     <<: *app-image
     container_name: ieducar-php-${CIDADE1_SLUG:-cidade1}-prod
     env_file:
-      - ${ENV_CIDADE1_FILE:-.env.cidade1}
+      - path: ${ENV_CIDADE1_FILE:-.env.cidade1}
+        required: false
     depends_on:
       - redis_cidade1
     command: ["sh", "-lc", "sleep infinity"]
@@ -39,7 +40,8 @@ services:
     <<: *app-image
     container_name: ieducar-fpm-${CIDADE1_SLUG:-cidade1}-prod
     env_file:
-      - ${ENV_CIDADE1_FILE:-.env.cidade1}
+      - path: ${ENV_CIDADE1_FILE:-.env.cidade1}
+        required: false
     depends_on:
       - redis_cidade1
     command: ["php-fpm", "-F"]
@@ -50,7 +52,8 @@ services:
     <<: *app-image
     container_name: ieducar-queue-${CIDADE1_SLUG:-cidade1}-prod
     env_file:
-      - ${ENV_CIDADE1_FILE:-.env.cidade1}
+      - path: ${ENV_CIDADE1_FILE:-.env.cidade1}
+        required: false
     depends_on:
       - redis_cidade1
     command: *queue-command
@@ -79,7 +82,8 @@ services:
     <<: *app-image
     container_name: ieducar-php-${CIDADE2_SLUG:-cidade2}-prod
     env_file:
-      - ${ENV_CIDADE2_FILE:-.env.cidade2}
+      - path: ${ENV_CIDADE2_FILE:-.env.cidade2}
+        required: false
     depends_on:
       - redis_cidade2
     command: ["sh", "-lc", "sleep infinity"]
@@ -90,7 +94,8 @@ services:
     <<: *app-image
     container_name: ieducar-fpm-${CIDADE2_SLUG:-cidade2}-prod
     env_file:
-      - ${ENV_CIDADE2_FILE:-.env.cidade2}
+      - path: ${ENV_CIDADE2_FILE:-.env.cidade2}
+        required: false
     depends_on:
       - redis_cidade2
     command: ["php-fpm", "-F"]
@@ -101,7 +106,8 @@ services:
     <<: *app-image
     container_name: ieducar-queue-${CIDADE2_SLUG:-cidade2}-prod
     env_file:
-      - ${ENV_CIDADE2_FILE:-.env.cidade2}
+      - path: ${ENV_CIDADE2_FILE:-.env.cidade2}
+        required: false
     depends_on:
       - redis_cidade2
     command: *queue-command
@@ -130,7 +136,8 @@ services:
     <<: *app-image
     container_name: ieducar-php-${CIDADE3_SLUG:-cidade3}-prod
     env_file:
-      - ${ENV_CIDADE3_FILE:-.env.cidade3}
+      - path: ${ENV_CIDADE3_FILE:-.env.cidade3}
+        required: false
     depends_on:
       - redis_cidade3
     command: ["sh", "-lc", "sleep infinity"]
@@ -141,7 +148,8 @@ services:
     <<: *app-image
     container_name: ieducar-fpm-${CIDADE3_SLUG:-cidade3}-prod
     env_file:
-      - ${ENV_CIDADE3_FILE:-.env.cidade3}
+      - path: ${ENV_CIDADE3_FILE:-.env.cidade3}
+        required: false
     depends_on:
       - redis_cidade3
     command: ["php-fpm", "-F"]
@@ -152,7 +160,8 @@ services:
     <<: *app-image
     container_name: ieducar-queue-${CIDADE3_SLUG:-cidade3}-prod
     env_file:
-      - ${ENV_CIDADE3_FILE:-.env.cidade3}
+      - path: ${ENV_CIDADE3_FILE:-.env.cidade3}
+        required: false
     depends_on:
       - redis_cidade3
     command: *queue-command
@@ -181,7 +190,8 @@ services:
     <<: *app-image
     container_name: ieducar-php-${CIDADE4_SLUG:-cidade4}-prod
     env_file:
-      - ${ENV_CIDADE4_FILE:-.env.cidade4}
+      - path: ${ENV_CIDADE4_FILE:-.env.cidade4}
+        required: false
     depends_on:
       - redis_cidade4
     command: ["sh", "-lc", "sleep infinity"]
@@ -192,7 +202,8 @@ services:
     <<: *app-image
     container_name: ieducar-fpm-${CIDADE4_SLUG:-cidade4}-prod
     env_file:
-      - ${ENV_CIDADE4_FILE:-.env.cidade4}
+      - path: ${ENV_CIDADE4_FILE:-.env.cidade4}
+        required: false
     depends_on:
       - redis_cidade4
     command: ["php-fpm", "-F"]
@@ -203,7 +214,8 @@ services:
     <<: *app-image
     container_name: ieducar-queue-${CIDADE4_SLUG:-cidade4}-prod
     env_file:
-      - ${ENV_CIDADE4_FILE:-.env.cidade4}
+      - path: ${ENV_CIDADE4_FILE:-.env.cidade4}
+        required: false
     depends_on:
       - redis_cidade4
     command: *queue-command
@@ -232,7 +244,8 @@ services:
     <<: *app-image
     container_name: ieducar-php-${CIDADE5_SLUG:-cidade5}-prod
     env_file:
-      - ${ENV_CIDADE5_FILE:-.env.cidade5}
+      - path: ${ENV_CIDADE5_FILE:-.env.cidade5}
+        required: false
     depends_on:
       - redis_cidade5
     command: ["sh", "-lc", "sleep infinity"]
@@ -243,7 +256,8 @@ services:
     <<: *app-image
     container_name: ieducar-fpm-${CIDADE5_SLUG:-cidade5}-prod
     env_file:
-      - ${ENV_CIDADE5_FILE:-.env.cidade5}
+      - path: ${ENV_CIDADE5_FILE:-.env.cidade5}
+        required: false
     depends_on:
       - redis_cidade5
     command: ["php-fpm", "-F"]
@@ -254,7 +268,8 @@ services:
     <<: *app-image
     container_name: ieducar-queue-${CIDADE5_SLUG:-cidade5}-prod
     env_file:
-      - ${ENV_CIDADE5_FILE:-.env.cidade5}
+      - path: ${ENV_CIDADE5_FILE:-.env.cidade5}
+        required: false
     depends_on:
       - redis_cidade5
     command: *queue-command
@@ -283,7 +298,8 @@ services:
     <<: *app-image
     container_name: ieducar-php-${CIDADE6_SLUG:-cidade6}-prod
     env_file:
-      - ${ENV_CIDADE6_FILE:-.env.cidade6}
+      - path: ${ENV_CIDADE6_FILE:-.env.cidade6}
+        required: false
     depends_on:
       - redis_cidade6
     command: ["sh", "-lc", "sleep infinity"]
@@ -294,7 +310,8 @@ services:
     <<: *app-image
     container_name: ieducar-fpm-${CIDADE6_SLUG:-cidade6}-prod
     env_file:
-      - ${ENV_CIDADE6_FILE:-.env.cidade6}
+      - path: ${ENV_CIDADE6_FILE:-.env.cidade6}
+        required: false
     depends_on:
       - redis_cidade6
     command: ["php-fpm", "-F"]
@@ -305,7 +322,8 @@ services:
     <<: *app-image
     container_name: ieducar-queue-${CIDADE6_SLUG:-cidade6}-prod
     env_file:
-      - ${ENV_CIDADE6_FILE:-.env.cidade6}
+      - path: ${ENV_CIDADE6_FILE:-.env.cidade6}
+        required: false
     depends_on:
       - redis_cidade6
     command: *queue-command
@@ -334,7 +352,8 @@ services:
     <<: *app-image
     container_name: ieducar-php-${CIDADE7_SLUG:-cidade7}-prod
     env_file:
-      - ${ENV_CIDADE7_FILE:-.env.cidade7}
+      - path: ${ENV_CIDADE7_FILE:-.env.cidade7}
+        required: false
     depends_on:
       - redis_cidade7
     command: ["sh", "-lc", "sleep infinity"]
@@ -345,7 +364,8 @@ services:
     <<: *app-image
     container_name: ieducar-fpm-${CIDADE7_SLUG:-cidade7}-prod
     env_file:
-      - ${ENV_CIDADE7_FILE:-.env.cidade7}
+      - path: ${ENV_CIDADE7_FILE:-.env.cidade7}
+        required: false
     depends_on:
       - redis_cidade7
     command: ["php-fpm", "-F"]
@@ -356,7 +376,8 @@ services:
     <<: *app-image
     container_name: ieducar-queue-${CIDADE7_SLUG:-cidade7}-prod
     env_file:
-      - ${ENV_CIDADE7_FILE:-.env.cidade7}
+      - path: ${ENV_CIDADE7_FILE:-.env.cidade7}
+        required: false
     depends_on:
       - redis_cidade7
     command: *queue-command

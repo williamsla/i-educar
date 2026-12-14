@@ -30,6 +30,54 @@ compose() {
   docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "$@"
 }
 
+# Cidades comentadas em ENV_FILE caem no default .env.cidadeN. O compose trata
+# esse arquivo como opcional para nao bloquear o exec das cidades ativas.
+# A cidade deste deploy precisa do arquivo de verdade.
+city_env_path() {
+  key="ENV_CIDADE${CITY_INDEX}_FILE"
+  fallback=".env.cidade${CITY_INDEX}"
+  if [ ! -f "${ENV_FILE}" ]; then
+    printf '%s' "${fallback}"
+    return 0
+  fi
+  found=$(awk -v key="${key}" '
+    /^[[:space:]]*#/ { next }
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      eq = index(line, "=")
+      if (eq == 0) next
+      k = substr(line, 1, eq - 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+      if (k != key) next
+      v = substr(line, eq + 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+      dq = sprintf("%c", 34)
+      sq = sprintf("%c", 39)
+      if (length(v) >= 2 && substr(v, 1, 1) == dq && substr(v, length(v), 1) == dq) {
+        v = substr(v, 2, length(v) - 2)
+      }
+      if (length(v) >= 2 && substr(v, 1, 1) == sq && substr(v, length(v), 1) == sq) {
+        v = substr(v, 2, length(v) - 2)
+      }
+      print v
+      exit
+    }
+  ' "${ENV_FILE}")
+  if [ -z "${found}" ]; then
+    printf '%s' "${fallback}"
+  else
+    printf '%s' "${found}"
+  fi
+}
+
+city_env="$(city_env_path)"
+if [ ! -f "${city_env}" ]; then
+  echo "ERRO: env da cidade ${CITY_INDEX} nao encontrado: ${city_env}" >&2
+  echo "Crie o arquivo ou ajuste ENV_CIDADE${CITY_INDEX}_FILE em ${ENV_FILE}." >&2
+  exit 1
+fi
+
 load_runtime_env() {
   if [ ! -f "${RUNTIME_ENV_FILE}" ]; then
     echo ">> Arquivo de runtime nao encontrado (${RUNTIME_ENV_FILE}); seguindo sem carregar variaveis extras."
