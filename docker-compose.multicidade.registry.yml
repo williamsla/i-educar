@@ -2,6 +2,8 @@ x-app-image: &app-image
   image: ${APP_IMAGE:?defina APP_IMAGE}
   working_dir: /var/www/ieducar
   restart: unless-stopped
+  extra_hosts:
+    - host.docker.internal:host-gateway
 
 x-nginx-image: &nginx-image
   image: ${NGINX_IMAGE:?defina NGINX_IMAGE}
