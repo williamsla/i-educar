@@ -330,6 +330,57 @@ services:
     container_name: ieducar-redis-${CIDADE6_SLUG:-cidade6}-prod
     restart: unless-stopped
 
+  php_cidade7:
+    <<: *app-image
+    container_name: ieducar-php-${CIDADE7_SLUG:-cidade7}-prod
+    env_file:
+      - ${ENV_CIDADE7_FILE:-.env.cidade7}
+    depends_on:
+      - redis_cidade7
+    command: ["sh", "-lc", "sleep infinity"]
+    volumes:
+      - ieducar_storage_cidade7:/var/www/ieducar/storage
+
+  fpm_cidade7:
+    <<: *app-image
+    container_name: ieducar-fpm-${CIDADE7_SLUG:-cidade7}-prod
+    env_file:
+      - ${ENV_CIDADE7_FILE:-.env.cidade7}
+    depends_on:
+      - redis_cidade7
+    command: ["php-fpm", "-F"]
+    volumes:
+      - ieducar_storage_cidade7:/var/www/ieducar/storage
+
+  queue_cidade7:
+    <<: *app-image
+    container_name: ieducar-queue-${CIDADE7_SLUG:-cidade7}-prod
+    env_file:
+      - ${ENV_CIDADE7_FILE:-.env.cidade7}
+    depends_on:
+      - redis_cidade7
+    command: *queue-command
+    volumes:
+      - ieducar_storage_cidade7:/var/www/ieducar/storage
+
+  nginx_cidade7:
+    <<: *nginx-image
+    container_name: ieducar-nginx-${CIDADE7_SLUG:-cidade7}-prod
+    depends_on:
+      - fpm_cidade7
+    environment:
+      SERVER_NAME: ${SERVER_NAME_CIDADE7:-ieducar.cidade7.local}
+      FPM_UPSTREAM: fpm_cidade7
+    ports:
+      - "${PORTA_CIDADE7:-87}:80"
+    volumes:
+      - ieducar_storage_cidade7:/var/www/ieducar/storage
+
+  redis_cidade7:
+    image: redis:8-alpine
+    container_name: ieducar-redis-${CIDADE7_SLUG:-cidade7}-prod
+    restart: unless-stopped
+
 volumes:
   ieducar_storage_cidade1:
   ieducar_storage_cidade2:
@@ -337,3 +388,4 @@ volumes:
   ieducar_storage_cidade4:
   ieducar_storage_cidade5:
   ieducar_storage_cidade6:
+  ieducar_storage_cidade7:
