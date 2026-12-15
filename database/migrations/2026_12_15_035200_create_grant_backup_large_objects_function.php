@@ -30,9 +30,7 @@ return new class extends Migration
               lob oid;
             BEGIN
               FOR lob IN SELECT oid FROM pg_catalog.pg_largeobject_metadata LOOP
-                IF NOT has_largeobject_privilege('user_backup'::name, lob, 'SELECT'::text) THEN
-                  EXECUTE format('GRANT SELECT ON LARGE OBJECT %s TO user_backup', lob);
-                END IF;
+                EXECUTE format('GRANT SELECT ON LARGE OBJECT %s TO user_backup', lob);
               END LOOP;
             END;
             $func$;
