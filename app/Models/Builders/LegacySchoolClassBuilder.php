@@ -196,6 +196,24 @@ class LegacySchoolClassBuilder extends LegacyBuilder
      */
     public function whereDayWeek(string $dayWeek): self
     {
-        return $this->whereRaw("dias_semana && ('{{$dayWeek}}')");
+        $days = [];
+        foreach (preg_split('/\s*,\s*/', $dayWeek) ?: [] as $day) {
+            if (preg_match('/^[0-9]+$/', $day) !== 1) {
+                continue;
+            }
+
+            $day = (int) $day;
+            if ($day >= 1 && $day <= 7) {
+                $days[] = $day;
+            }
+        }
+
+        if ($days === []) {
+            return $this->whereRaw('1 = 0');
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($days), '?'));
+
+        return $this->whereRaw("dias_semana && ARRAY[$placeholders]::integer[]", $days);
     }
 }

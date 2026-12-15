@@ -123,4 +123,44 @@ class LegacyBuilderTest extends TestCase
         $this->assertArrayHasKey('esfera_administrativa', $school->toArray());
         $this->assertArrayHasKey('unidade_vinculada_outra_instituicao', $school->toArray());
     }
+
+    public function test_filter_keeps_filters_declared_on_the_builder(): void
+    {
+        $builder = $this->school->query()->filter([
+            'institution' => $this->school->ref_cod_instituicao,
+        ]);
+
+        $this->assertNotSame($this->school->query()->toSql(), $builder->toSql());
+        $this->assertContains($this->school->ref_cod_instituicao, $builder->getBindings());
+    }
+
+    public function test_filter_keeps_safe_base_filters(): void
+    {
+        $sql = $this->school->query()->filter(['limit' => 2])->toSql();
+
+        $this->assertStringContainsString('limit', strtolower($sql));
+    }
+
+    public function test_filter_rejects_query_builder_methods(): void
+    {
+        $expected = $this->school->query()->toSql();
+        $attacks = [
+            ['raw' => 'not_sql'],
+            ['RAW' => 'not_sql'],
+            ['Raw' => 'not_sql'],
+            ['raw' => ['not_sql', []]],
+            ['in' => ['cod_escola', [1]]],
+            ['column' => ['cod_escola', 'cod_escola']],
+            ['not' => ['cod_escola', 1]],
+            ['filter' => 'raw,not_sql'],
+            ['whereRaw' => 'not_sql'],
+        ];
+
+        foreach ($attacks as $attack) {
+            $builder = $this->school->query()->filter($attack);
+
+            $this->assertSame($expected, $builder->toSql(), 'Filtro indevido alterou a query: ' . json_encode($attack));
+            $this->assertStringNotContainsString('not_sql', $builder->toSql());
+        }
+    }
 }

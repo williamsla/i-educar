@@ -11,6 +11,6 @@ class ResourceCountryController extends Controller
 {
     public function index(ResourceCountryRequest $request): JsonResource
     {
-        return JsonResource::collection(Country::query()->getResource($request->all()));
+        return JsonResource::collection(Country::query()->getResource($request->validated()));
     }
 }

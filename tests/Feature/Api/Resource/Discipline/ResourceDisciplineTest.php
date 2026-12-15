@@ -15,11 +15,13 @@ use Database\Factories\LegacySchoolGradeDisciplineFactory;
 use Database\Factories\LegacySchoolGradeFactory;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Testing\Fluent\AssertableJson;
+use Tests\LoginFirstUser;
 use Tests\TestCase;
 
 class ResourceDisciplineTest extends TestCase
 {
     use DatabaseTransactions;
+    use LoginFirstUser;
 
     private LegacyCourse $course;
 

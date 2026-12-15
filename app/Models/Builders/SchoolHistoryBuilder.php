@@ -51,7 +51,21 @@ class SchoolHistoryBuilder extends LegacyBuilder
 
     public function whereCourses(string $coursesNames): self
     {
-        return $this->whereRaw("nm_curso in ($coursesNames)");
+        $names = [];
+        foreach (explode(',', $coursesNames) as $name) {
+            $name = trim($name, " \t\n\r\0\x0B'\"");
+            if ($name !== '') {
+                $names[] = $name;
+            }
+        }
+
+        if ($names === []) {
+            return $this->whereRaw('1 = 0');
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($names), '?'));
+
+        return $this->whereRaw("nm_curso in ($placeholders)", $names);
     }
 
     public function validStatusEja(): LegacyBuilder

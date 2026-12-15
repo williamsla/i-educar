@@ -67,7 +67,7 @@ class LegacyCourseBuilder extends LegacyBuilder
         return $this->whereHas('schools', function ($q) use ($school, $year) {
             $q->where('cod_escola', $school);
             $q->when($year, function ($q) use ($year) {
-                $q->whereRaw("anos_letivos @> ('{{$year}}')");
+                $q->whereRaw('? = ANY(anos_letivos)', [$year]);
             });
         });
     }
@@ -75,7 +75,7 @@ class LegacyCourseBuilder extends LegacyBuilder
     public function whereYearEq(int $year): self
     {
         return $this->whereHas('schools', function ($q) use ($year) {
-            $q->whereRaw("anos_letivos @> ('{{$year}}')");
+            $q->whereRaw('? = ANY(anos_letivos)', [$year]);
         });
     }
 

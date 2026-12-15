@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use ReflectionMethod;
 
 class LegacyBuilder extends Builder
 {
@@ -24,6 +25,38 @@ class LegacyBuilder extends Builder
      * Filtros
      */
     private array $filters = [];
+
+    /**
+     * Métodos genéricos do query builder. Parâmetro HTTP não pode escolhê-los.
+     */
+    private const DENIED_FILTERS = [
+        'between',
+        'column',
+        'date',
+        'day',
+        'exists',
+        'filter',
+        'fulltext',
+        'in',
+        'month',
+        'not',
+        'notbetween',
+        'notexists',
+        'notin',
+        'notnull',
+        'null',
+        'raw',
+        'time',
+        'year',
+    ];
+
+    /**
+     * Filtros seguros declarados neste builder e usados pela interface.
+     */
+    private const BASE_FILTERS = [
+        'limit',
+        'search',
+    ];
 
     /**
      * Filtra por parametros
@@ -110,7 +143,11 @@ class LegacyBuilder extends Builder
     private function executeFilters(): void
     {
         foreach ($this->filters as $filter => $parameter) {
-            $method = 'where' . $filter;
+            if (!$this->allowsFilter($filter)) {
+                continue;
+            }
+
+            $method = 'where' . ucfirst($filter);
             if (is_array($parameter)) {
                 $this->{$method}(...$parameter);
 
@@ -169,7 +206,34 @@ class LegacyBuilder extends Builder
     {
         return ((!is_array($value) && $value !== null && $value !== '') ||
                 (is_array($value) && count(array_filter($value)) > 0)) &&
-            method_exists($this, 'where' . $filter);
+            $this->allowsFilter($filter);
+    }
+
+    /**
+     * Aceita só filtros declarados no builder da aplicação.
+     * whereRaw, whereIn e os demais métodos herdados do Eloquent ficam de fora,
+     * mesmo que method_exists() os enxergue.
+     */
+    private function allowsFilter(string $filter): bool
+    {
+        if (in_array(strtolower($filter), self::DENIED_FILTERS, true)) {
+            return false;
+        }
+
+        $method = 'where' . ucfirst($filter);
+
+        if (!method_exists($this, $method)) {
+            return false;
+        }
+
+        if (in_array($filter, self::BASE_FILTERS, true)) {
+            return true;
+        }
+
+        $reflection = new ReflectionMethod($this, $method);
+
+        return $reflection->isPublic()
+            && $reflection->getDeclaringClass()->isSubclassOf(self::class);
     }
 
     /**
@@ -210,39 +274,25 @@ class LegacyBuilder extends Builder
 
     public function whereFilter(string $filters): self
     {
-        $filters = array_filter(explode('|', $filters));
-        $groupRelations = new Collection;
-        foreach ($filters as $filter) {
-            // relacionamentos
+        foreach (array_filter(explode('|', $filters)) as $filter) {
             if (str_contains($filter, '.')) {
-                $relation = substr($filter, 0, strrpos($filter, '.'));
-                $column = substr($filter, (strrpos($filter, '.') + 1));
-                $groupRelations->push([$relation, $column]);
-
                 continue;
             }
 
-            // filtros
-            $data = array_filter(explode(',', $filter));
-            $method = 'where' . $this->getFilterName($data[0]);
-            if (method_exists($this, $method)) {
-                $parameter = $data[1] ?? null;
-                if ($parameter !== null) {
-                    $this->{$method}($data[1]);
-                }
-            } else {
-                // normal
-                $this->where(...$data);
-            }
-        }
+            $data = array_values(array_filter(explode(',', $filter), static fn ($part) => $part !== ''));
+            $name = $data[0] ?? '';
+            $filterName = $this->getFilterName($name);
 
-        // execução agrupada dos relacionamentos
-        foreach ($groupRelations->groupBy(0) as $groupRelation => $groupRows) {
-            $this->whereHas($groupRelation, static function ($q) use ($groupRows) {
-                foreach ($groupRows as $groupRow) {
-                    $q->where(...array_filter(explode(',', $groupRow[1])));
-                }
-            });
+            if ($name === '' || !$this->allowsFilter($filterName)) {
+                continue;
+            }
+
+            $parameter = $data[1] ?? null;
+            if ($parameter === null) {
+                continue;
+            }
+
+            $this->{'where' . ucfirst($filterName)}($parameter);
         }
 
         return $this;

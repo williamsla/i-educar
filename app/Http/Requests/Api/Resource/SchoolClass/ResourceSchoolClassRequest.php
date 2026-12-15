@@ -14,6 +14,7 @@ class ResourceSchoolClassRequest extends ResourceRequest
             'grade' => ['nullable', 'integer', 'min:1'],
             'course' => ['nullable', 'integer', 'min:1'],
             'in_progress_year' => ['nullable', 'integer', 'digits:4'],
+            'year_eq' => ['nullable', 'integer', 'digits:4'],
         ];
     }
 
@@ -25,6 +26,7 @@ class ResourceSchoolClassRequest extends ResourceRequest
             'grade' => 'Serie',
             'course' => 'Curso',
             'in_progress_year' => 'Ano',
+            'year_eq' => 'Ano',
         ];
     }
 }

@@ -11,11 +11,13 @@ use Database\Factories\LegacySchoolCourseFactory;
 use Database\Factories\LegacySchoolFactory;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Testing\Fluent\AssertableJson;
+use Tests\LoginFirstUser;
 use Tests\TestCase;
 
 class ResourceCourseTest extends TestCase
 {
     use DatabaseTransactions;
+    use LoginFirstUser;
 
     private LegacyInstitution $institution;
 

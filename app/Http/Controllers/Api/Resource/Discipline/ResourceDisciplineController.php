@@ -14,9 +14,9 @@ class ResourceDisciplineController extends Controller
     {
         // altera o model se school e grade
         if ($request->has(['school', 'grade'])) {
-            $resource = LegacySchoolGradeDiscipline::query()->getResource($request->all());
+            $resource = LegacySchoolGradeDiscipline::query()->getResource($request->validated());
         } else {
-            $resource = LegacyDisciplineAcademicYear::query()->getResource($request->all());
+            $resource = LegacyDisciplineAcademicYear::query()->getResource($request->validated());
         }
 
         return JsonResource::collection($resource);

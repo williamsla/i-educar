@@ -67,6 +67,6 @@ class LegacySchoolGradeDisciplineBuilder extends LegacyBuilder
      */
     public function whereYearEq(int $year)
     {
-        return $this->whereRaw("anos_letivos @> ('{{$year}}')");
+        return $this->whereRaw('? = ANY(anos_letivos)', [$year]);
     }
 }

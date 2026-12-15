@@ -95,10 +95,7 @@ class LegacyGrade extends LegacyModel
         )->withPivot('ano_letivo', 'regra_avaliacao_diferenciada_id');
     }
 
-    /**
-     * @return BelongsToOne
-     */
-    public function evaluationRule()
+    public function evaluationRule(): BelongsToOne
     {
         return $this->belongsToOne(
             LegacyEvaluationRule::class,
@@ -108,10 +105,7 @@ class LegacyGrade extends LegacyModel
         )->withPivot('ano_letivo', 'regra_avaliacao_diferenciada_id');
     }
 
-    /**
-     * @return BelongsToOne
-     */
-    public function evaluationRuleDifferentiated()
+    public function evaluationRuleDifferentiated(): BelongsToOne
     {
         return $this->belongsToOne(
             LegacyEvaluationRule::class,

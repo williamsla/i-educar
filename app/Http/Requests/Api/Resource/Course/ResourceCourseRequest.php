@@ -13,6 +13,7 @@ class ResourceCourseRequest extends ResourceRequest
             'school' => ['nullable', 'integer', 'min:1'],
             'standard_calendar' => ['nullable', 'boolean'],
             'course' => ['nullable', 'integer', 'min:1'],
+            'year_eq' => ['nullable', 'integer', 'digits:4'],
         ];
     }
 
@@ -23,6 +24,7 @@ class ResourceCourseRequest extends ResourceRequest
             'school' => 'Escola',
             'standard_calendar' => 'Sem Padrão Escolar',
             'course' => 'Curso',
+            'year_eq' => 'Ano',
         ];
     }
 }

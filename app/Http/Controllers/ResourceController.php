@@ -5,10 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
+use ReflectionMethod;
+use ReflectionNamedType;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 abstract class ResourceController extends Controller
 {
@@ -68,6 +72,10 @@ abstract class ResourceController extends Controller
         foreach ($include as $string) {
             [$relation, $columns] = explode(':', $string . ':');
 
+            if (!$this->isRelationPath($query->getModel(), $relation)) {
+                throw new HttpException(422, 'Relacionamento inválido.');
+            }
+
             $query->with([
                 $relation => function ($query) use ($columns) {
                     if ($columns) {
@@ -95,7 +103,14 @@ abstract class ResourceController extends Controller
         }, $columns);
 
         foreach ($columns as $column) {
-            $query->orderBy($column[0], $column[1] ?? 'asc');
+            $name = $column[0] ?? '';
+            $direction = strtolower($column[1] ?? 'asc');
+
+            if (!$this->isColumnName($name) || !in_array($direction, ['asc', 'desc'], true)) {
+                throw new HttpException(422, 'Ordenação inválida.');
+            }
+
+            $query->orderBy($name, $direction);
         }
     }
 
@@ -105,7 +120,63 @@ abstract class ResourceController extends Controller
         $columns = array_filter($columns);
         $columns = array_map('trim', $columns);
 
+        foreach ($columns as $column) {
+            if (!$this->isColumnName($column)) {
+                throw new HttpException(422, 'Coluna inválida.');
+            }
+        }
+
         $query->select($columns);
+    }
+
+    /**
+     * Só identificadores simples. "->" (caminho JSON) e aspas são montados no
+     * SQL sem escape pelo grammar do PostgreSQL.
+     */
+    private function isColumnName(string $column): bool
+    {
+        return preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$/', $column) === 1;
+    }
+
+    /**
+     * O Eloquent executa $model->{$nome}() para montar o eager load, então
+     * o nome precisa ser de um método que devolve Relation (senão
+     * include=truncate, por exemplo, esvazia a tabela).
+     */
+    private function isRelationPath(Model $model, string $path): bool
+    {
+        if ($path === '') {
+            return false;
+        }
+
+        foreach (explode('.', $path) as $name) {
+            if (!$this->isRelationMethod($model, $name)) {
+                return false;
+            }
+
+            $model = $model->newInstance()->{$name}()->getRelated();
+        }
+
+        return true;
+    }
+
+    private function isRelationMethod(Model $model, string $name): bool
+    {
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) !== 1 || !method_exists($model, $name)) {
+            return false;
+        }
+
+        $method = new ReflectionMethod($model, $name);
+
+        if (!$method->isPublic() || $method->isStatic() || $method->getNumberOfRequiredParameters() > 0) {
+            return false;
+        }
+
+        $type = $method->getReturnType();
+
+        return $type instanceof ReflectionNamedType
+            && !$type->isBuiltin()
+            && is_a($type->getName(), Relation::class, true);
     }
 
     protected function filter(Builder $builder, Request $request): void

@@ -86,6 +86,8 @@ class ExportController extends Controller
                 ->withErrors(['Error' => ['Selecione ao menos uma informação que deseja exportar para continuar.']]);
         }
 
+        $this->validateExportRequest($request);
+
         $export = Export::create(
             $this->filter($request)
         );
@@ -103,6 +105,37 @@ class ExportController extends Controller
         }
 
         return redirect()->route('export.index');
+    }
+
+    private function validateExportRequest(Request $request): void
+    {
+        $exporter = new Export;
+        $model = $request->input('model');
+        $fields = $request->input('fields');
+
+        if (!$exporter->isAllowedModel($model) || !is_array($fields)) {
+            abort(422, 'Exportação inválida.');
+        }
+
+        $allowed = $exporter->allowedFields($model);
+        foreach ($fields as $field) {
+            if (!is_string($field) || !in_array($field, $allowed, true)) {
+                abort(422, 'Campo de exportação inválido.');
+            }
+        }
+
+        foreach (['situacao_matricula', 'ref_cod_escola', 'ano'] as $name) {
+            $value = $request->input($name);
+            if ($value !== null && $value !== '' && (!is_scalar($value) || preg_match('/^[0-9]+$/', (string) $value) !== 1)) {
+                abort(422, 'Filtro de exportação inválido.');
+            }
+        }
+
+        $school = $request->input('ref_cod_escola');
+        if ($school && $request->user()->isSchooling()
+            && !$request->user()->schools->pluck('cod_escola')->map(static fn ($id) => (int) $id)->contains((int) $school)) {
+            abort(403, 'Você não tem acesso a esta escola.');
+        }
     }
 
     /**

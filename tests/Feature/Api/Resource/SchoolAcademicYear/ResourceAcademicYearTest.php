@@ -8,11 +8,13 @@ use Database\Factories\LegacySchoolAcademicYearFactory;
 use Database\Factories\LegacySchoolFactory;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Testing\Fluent\AssertableJson;
+use Tests\LoginFirstUser;
 use Tests\TestCase;
 
 class ResourceAcademicYearTest extends TestCase
 {
     use DatabaseTransactions;
+    use LoginFirstUser;
 
     private LegacySchool $school;
 

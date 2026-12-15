@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\SituationController;
 use App\Http\Controllers\Api\StageController;
 use App\Http\Controllers\Api\StateController;
 use App\Http\Controllers\Api\StudentScoreController;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -51,17 +52,18 @@ Route::get('version', 'Api\\VersionController@version');
 
 Route::get('/postal-code/{postalCode}', 'Api\PostalCodeController@search');
 
-Route::post('/students/{student}/rotate-picture', 'Api\StudentRotatePictureController@rotate');
 Route::group([
     'middleware' => 'api:rest',
 ], function () {
     Route::put('/students/{student}/update-state-registration', 'Api\StudentController@updateStateRegistration');
 });
 
-Route::get('/school-class/calendars', 'Api\SchoolClassController@getCalendars');
-Route::get('/school-class/stages/{schoolClass}', 'Api\SchoolClassController@getStages');
-
-Route::delete('/employee-withdrawal/{id}', [EmployeeWithdrawalController::class, 'remove']);
+Route::group(['middleware' => [StartSession::class, 'auth']], static function () {
+    Route::post('/students/{student}/rotate-picture', 'Api\StudentRotatePictureController@rotate');
+    Route::get('/school-class/calendars', 'Api\SchoolClassController@getCalendars');
+    Route::get('/school-class/stages/{schoolClass}', 'Api\SchoolClassController@getStages');
+    Route::delete('/employee-withdrawal/{id}', [EmployeeWithdrawalController::class, 'remove']);
+});
 
 // Rotas para recuperar notas de alunos (para integração com i-diario)
 // Usa access_key e secret_key como parâmetros de query, similar ao /module/Api/Diario
@@ -85,7 +87,7 @@ Route::group(['middleware' => 'auth:sanctum', 'namespace' => 'Api'], static func
     Route::resource('messages', MessageController::class);
 });
 
-Route::group(['prefix' => 'resource', 'as' => 'api.resource.', 'namespace' => 'Api\Resource'], static function () {
+Route::group(['prefix' => 'resource', 'as' => 'api.resource.', 'namespace' => 'Api\Resource', 'middleware' => [StartSession::class, 'auth']], static function () {
     Route::get('course', 'Course\ResourceCourseController@index')->name('course');
     Route::get('grade', 'Grade\ResourceGradeController@index')->name('grade');
     Route::get('school-academic-year', 'SchoolAcademicYear\ResourceSchoolAcademicYearController@index')->name('school-academic-year');

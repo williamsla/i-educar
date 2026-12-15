@@ -11,6 +11,6 @@ class ResourceSchoolClassController extends Controller
 {
     public function index(ResourceSchoolClassRequest $request): JsonResource
     {
-        return JsonResource::collection(LegacySchoolClass::query()->getResource($request->all()));
+        return JsonResource::collection(LegacySchoolClass::query()->getResource($request->validated()));
     }
 }

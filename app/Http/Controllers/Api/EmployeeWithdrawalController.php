@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeWithdrawal;
+use App\Process;
 use Exception;
 use Illuminate\Http\JsonResponse;
 
@@ -13,6 +14,8 @@ class EmployeeWithdrawalController extends Controller
 {
     public function remove($id): JsonResponse
     {
+        $this->authorize('modify', Process::EMPLOYEES);
+
         try {
             $employeeWithdrawal = EmployeeWithdrawal::query()->findOrFail($id);
             $employeeWithdrawal->update(['data_exclusao' => now(), 'ativo' => 0]);

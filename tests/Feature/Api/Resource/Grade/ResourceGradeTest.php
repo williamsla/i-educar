@@ -11,11 +11,13 @@ use Database\Factories\LegacySchoolFactory;
 use Database\Factories\LegacySchoolGradeFactory;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Collection;
+use Tests\LoginFirstUser;
 use Tests\TestCase;
 
 class ResourceGradeTest extends TestCase
 {
     use DatabaseTransactions;
+    use LoginFirstUser;
 
     private LegacyCourse $course;
 

@@ -5,7 +5,9 @@ namespace App\Models\Exporter;
 use App\Exports\EloquentExporter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * @property array<int, string> $fillable
@@ -74,7 +76,41 @@ class Export extends Model
     {
         $model = $this->model;
 
+        if (!$this->isAllowedModel($model)) {
+            throw new InvalidArgumentException('Exportação inválida.');
+        }
+
         return new $model;
+    }
+
+    public function isAllowedModel(mixed $model): bool
+    {
+        if (!is_string($model)) {
+            return false;
+        }
+
+        foreach ($this->getAllowedExports() as $export) {
+            if ($export::class === $model) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function allowedFields(string $model): array
+    {
+        if (!$this->isAllowedModel($model)) {
+            return [];
+        }
+
+        return collect((new $model)->getExportedColumnsByGroup())
+            ->flatMap(static fn ($columns) => array_keys($columns))
+            ->values()
+            ->all();
     }
 
     /**
@@ -92,8 +128,13 @@ class Export extends Model
     {
         $select = [];
         $relations = [];
+        $allowedFields = $this->allowedFields((string) $this->model);
 
         foreach ($this->fields as $field) {
+            if (!in_array($field, $allowedFields, true)) {
+                continue;
+            }
+
             if (!Str::contains($field, '.')) {
                 $select[] = $field;
 
@@ -120,37 +161,66 @@ class Export extends Model
     /**
      * @param Builder<Model> $query
      */
+    /**
+     * O SQL sai por toSql() e é executado sem bindings, por isso os valores
+     * são convertidos para inteiro antes de entrar na string.
+     */
     public function applyFilters(Builder $query): void
     {
-        foreach ($this->filters as $filter) {
-            $column = $filter['column'];
-            $operator = $filter['operator'];
-            $value = $filter['value'];
+        foreach ($this->filters ?? [] as $filter) {
+            $column = $filter['column'] ?? '';
+            $operator = $filter['operator'] ?? '';
+            $values = $this->integerValues($filter['value'] ?? null);
+
+            if (preg_match('/^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/', $column) !== 1) {
+                throw new InvalidArgumentException('Filtro de exportação inválido.');
+            }
+
+            if ($values === []) {
+                $query->whereRaw('1 = 0');
+
+                continue;
+            }
 
             switch ($operator) {
                 case '=':
-                    $query->whereRaw("{$column} {$operator} {$value}");
+                    $query->whereRaw("{$column} = {$values[0]}");
 
                     break;
-
                 case 'in':
-                    $value = implode(', ', $value);
-                    $query->whereRaw("{$column} {$operator} ({$value})");
+                    $query->whereRaw("{$column} in (" . implode(', ', $values) . ')');
 
                     break;
                 case '@>':
-                    if (is_array($value)) {
-                        $query->where(function ($q) use ($column, $value) {
-                            foreach ($value as $v) {
-                                $q->orWhereRaw("{$column} @> ('{{$v}}')");
-                            }
-                        });
-                    } else {
-                        $query->whereRaw("{$column} @> ('{{$value}}')");
-                    }
+                    $query->where(function ($q) use ($column, $values) {
+                        foreach ($values as $value) {
+                            $q->orWhereRaw("{$column} @> ('{{$value}}')");
+                        }
+                    });
 
                     break;
+                default:
+                    throw new InvalidArgumentException('Filtro de exportação inválido.');
             }
         }
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function integerValues(mixed $value): array
+    {
+        if ($value instanceof Collection) {
+            $value = $value->all();
+        }
+
+        $values = [];
+        foreach ((array) $value as $item) {
+            if (is_int($item) || (is_string($item) && preg_match('/^-?[0-9]+$/', $item) === 1)) {
+                $values[] = (int) $item;
+            }
+        }
+
+        return $values;
     }
 }
