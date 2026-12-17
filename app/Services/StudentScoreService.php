@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\LegacyRegistration;
 use Avaliacao_Service_Boletim;
 use Exception;
+use Illuminate\Support\Facades\DB;
 
 class StudentScoreService
 {
@@ -128,6 +129,50 @@ class StudentScoreService
         }
 
         return $notas;
+    }
+
+    /**
+     * Situação do aluno na disciplina, a mesma do boletim do i-Educar:
+     * a situação gravada no componente e, se ainda não houver, a da matrícula.
+     *
+     * @return array<int, array{registration_id: int, situation: string}>
+     */
+    public function getDisciplineSituations(int $schoolClassId, int $disciplineId): array
+    {
+        $rows = DB::select(
+            <<<'SQL'
+                SELECT DISTINCT ON (matricula.cod_matricula)
+                    matricula.cod_matricula AS registration_id,
+                    CASE
+                        WHEN COALESCE(relatorio.get_situacao_componente(nota_componente_curricular_media.situacao), '') = ''
+                            THEN view_situacao.texto_situacao
+                        ELSE relatorio.get_situacao_componente(nota_componente_curricular_media.situacao)
+                    END AS situation
+                FROM pmieducar.matricula
+                INNER JOIN pmieducar.matricula_turma
+                    ON matricula_turma.ref_cod_matricula = matricula.cod_matricula
+                INNER JOIN relatorio.view_situacao
+                    ON view_situacao.cod_matricula = matricula.cod_matricula
+                   AND view_situacao.cod_turma = matricula_turma.ref_cod_turma
+                   AND view_situacao.sequencial = matricula_turma.sequencial
+                LEFT JOIN modules.nota_aluno
+                    ON nota_aluno.matricula_id = matricula.cod_matricula
+                LEFT JOIN modules.nota_componente_curricular_media
+                    ON nota_componente_curricular_media.nota_aluno_id = nota_aluno.id
+                   AND nota_componente_curricular_media.componente_curricular_id = ?
+                WHERE matricula_turma.ref_cod_turma = ?
+                  AND matricula.ativo = 1
+                ORDER BY matricula.cod_matricula, matricula_turma.sequencial DESC
+            SQL,
+            [$disciplineId, $schoolClassId]
+        );
+
+        return array_map(static function ($row) {
+            return [
+                'registration_id' => (int) $row->registration_id,
+                'situation' => $row->situation !== null ? (string) $row->situation : '',
+            ];
+        }, $rows);
     }
 }
 

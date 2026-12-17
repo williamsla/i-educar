@@ -70,6 +70,7 @@ Route::group(['middleware' => [StartSession::class, 'auth']], static function ()
 Route::group(['namespace' => 'Api'], static function () {
     Route::get('/student-score', [StudentScoreController::class, 'getScore'])->name('api.student-score.get');
     Route::get('/student-scores', [StudentScoreController::class, 'getScoresByDiscipline'])->name('api.student-scores.get');
+    Route::get('/student-discipline-situations', [StudentScoreController::class, 'getDisciplineSituations'])->name('api.student-discipline-situations.get');
 });
 
 Route::group(['middleware' => 'auth:sanctum', 'namespace' => 'Api'], static function () {

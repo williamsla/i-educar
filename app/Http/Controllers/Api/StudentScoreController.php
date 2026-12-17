@@ -125,5 +125,40 @@ class StudentScoreController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Situação de cada matrícula da turma na disciplina informada.
+     */
+    public function getDisciplineSituations(Request $request): JsonResponse
+    {
+        if (!$this->validatesAccessKey($request)) {
+            return response()->json([
+                'message' => 'Chave de acesso inválida!',
+                'data' => null,
+            ], 401);
+        }
+
+        $request->validate([
+            'school_class_id' => 'required|integer',
+            'discipline_id' => 'required|integer',
+        ]);
+
+        try {
+            $situations = $this->studentScoreService->getDisciplineSituations(
+                (int) $request->school_class_id,
+                (int) $request->discipline_id
+            );
+
+            return response()->json([
+                'message' => 'Situações recuperadas com sucesso.',
+                'data' => $situations,
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Erro ao recuperar situações: ' . $e->getMessage(),
+                'data' => null,
+            ], 500);
+        }
+    }
 }
 
