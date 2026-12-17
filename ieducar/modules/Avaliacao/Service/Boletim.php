@@ -29,6 +29,12 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
     private $exemptedStages = [];
 
     /**
+     * Evita recalcular as médias mais de uma vez no mesmo boletim
+     * e impede reentrada enquanto a situação das disciplinas é gravada.
+     */
+    private bool $mediasSincronizadas = false;
+
+    /**
      * Prioridade da situação da matrícula, usado para definir a situação
      * das notas e faltas.
      *
@@ -845,20 +851,123 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
      */
     private function getLastStage($enrollmentId, $classroomId, $disciplineId)
     {
-        $stages = range(1, $this->getOption('etapas'));
+        $stages = range(1, (int) $this->getOption('etapas'));
         $exemptedStages = $this->getExemptedStages($enrollmentId, $disciplineId);
 
         if ($this->getRegra()->get('definirComponentePorEtapa') == '1') {
-            $stages = App_Model_IedFinder::getEtapasComponente($classroomId, $disciplineId) ?? $stages;
+            $especificas = App_Model_IedFinder::getEtapasComponente($classroomId, $disciplineId);
+            if (!empty($especificas)) {
+                $stages = $especificas;
+            }
         }
 
+        $stages = $this->etapasNumericas($stages);
+        $exemptedStages = $this->etapasNumericas($exemptedStages);
         $stages = array_diff($stages, $exemptedStages);
 
-        if (empty($stages)) {
+        if ($stages === []) {
             return null;
         }
 
         return max($stages);
+    }
+
+    /**
+     * @param array<int|string, mixed> $stages
+     * @return array<int, int>
+     */
+    private function etapasNumericas(array $stages): array
+    {
+        $numericas = [];
+
+        foreach ($stages as $stage) {
+            if (is_numeric($stage)) {
+                $numericas[] = (int) $stage;
+            }
+        }
+
+        return $numericas;
+    }
+
+    /**
+     * A etapa gravada na média é texto. "4" e 4 precisam ser a mesma etapa,
+     * senão a disciplina permanece Cursando com todas as notas lançadas.
+     */
+    private function mesmaEtapa($etapa, $lastStage): bool
+    {
+        if ((string) $etapa === 'Rc' || (string) $lastStage === 'Rc') {
+            return (string) $etapa === (string) $lastStage;
+        }
+
+        if (is_numeric($etapa) && is_numeric($lastStage)) {
+            return (int) $etapa === (int) $lastStage;
+        }
+
+        return (string) $etapa === (string) $lastStage;
+    }
+
+    private function etapaEhAnterior($etapa, $lastStage): bool
+    {
+        if ((string) $etapa === 'Rc' || !is_numeric($etapa) || !is_numeric($lastStage)) {
+            return false;
+        }
+
+        return (int) $etapa < (int) $lastStage;
+    }
+
+    /**
+     * Etapa que encerra o componente: recuperação, quando houver nota,
+     * ou a maior etapa numérica lançada. A última chave do array não serve,
+     * porque a ordem textual pode deixar uma etapa anterior por último.
+     *
+     * @param array<int|string, mixed> $etapasNotas
+     */
+    private function etapaDeFechamento(array $etapasNotas)
+    {
+        if (array_key_exists('Rc', $etapasNotas) && is_numeric($etapasNotas['Rc'])) {
+            return 'Rc';
+        }
+
+        $numericas = $this->etapasNumericas(array_keys($etapasNotas));
+
+        if ($numericas === []) {
+            return 1;
+        }
+
+        return max($numericas);
+    }
+
+    /**
+     * Maior etapa entre faltas já filtradas. array_pop usa a ordem do array,
+     * e uma etapa anterior no fim mantém a disciplina como Cursando.
+     *
+     * @param array<int|string, mixed> $registros
+     * @return int|string
+     */
+    private function etapaMaisAlta(array $registros)
+    {
+        $maior = null;
+        $temRecuperacao = false;
+
+        foreach ($registros as $registro) {
+            $etapa = is_object($registro) ? ($registro->etapa ?? null) : $registro;
+
+            if ((string) $etapa === 'Rc') {
+                $temRecuperacao = true;
+
+                continue;
+            }
+
+            if (is_numeric($etapa) && ($maior === null || (int) $etapa > $maior)) {
+                $maior = (int) $etapa;
+            }
+        }
+
+        if ($temRecuperacao) {
+            return 'Rc';
+        }
+
+        return $maior ?? 0;
     }
 
     /**
@@ -1069,7 +1178,7 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
                     $etapa = 0;
                 }
 
-                if ($etapa < $lastStage && (string) $etapa != 'Rc') {
+                if ($this->etapaEhAnterior($etapa, $lastStage)) {
                     $situacao->componentesCurriculares[$id]->situacao = App_Model_MatriculaSituacao::EM_ANDAMENTO;
                     $situacaoGeral = App_Model_MatriculaSituacao::EM_ANDAMENTO;
                 } else {
@@ -1088,7 +1197,7 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
                 $permiteSituacaoEmExame = false;
             }
 
-            if ($etapa == $lastStage && $media < $this->getRegraAvaliacaoMedia() && $this->hasRegraAvaliacaoFormulaRecuperacao() && $permiteSituacaoEmExame) {
+            if ($this->mesmaEtapa($etapa, $lastStage) && $media < $this->getRegraAvaliacaoMedia() && $this->hasRegraAvaliacaoFormulaRecuperacao() && $permiteSituacaoEmExame) {
                 // lets make some changes here >:)
                 $situacao->componentesCurriculares[$id]->situacao = App_Model_MatriculaSituacao::EM_EXAME;
                 $componentesEmExame++;
@@ -1102,7 +1211,7 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
                         }
                     }
                 }
-            } elseif ($etapa == $lastStage && $media < $this->getRegraAvaliacaoMedia()) {
+            } elseif ($this->mesmaEtapa($etapa, $lastStage) && $media < $this->getRegraAvaliacaoMedia()) {
                 if ($this->exibeSituacao($id)) {
                     $qtdComponenteReprovado++;
                 }
@@ -1118,7 +1227,7 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
                 && $this->hasRegraAvaliacaoFormulaRecuperacao()
             ) {
                 $situacao->componentesCurriculares[$id]->situacao = App_Model_MatriculaSituacao::APROVADO_APOS_EXAME;
-            } elseif ($etapa < $lastStage && (string) $etapa != 'Rc' && !in_array($id, $disciplinasNaoReprovativas)) {
+            } elseif ($this->etapaEhAnterior($etapa, $lastStage) && !in_array($id, $disciplinasNaoReprovativas)) {
                 $situacao->componentesCurriculares[$id]->situacao = App_Model_MatriculaSituacao::EM_ANDAMENTO;
             } else {
                 $situacao->componentesCurriculares[$id]->situacao = App_Model_MatriculaSituacao::APROVADO;
@@ -1260,7 +1369,7 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
                 $etapa = 0;
             } else {
                 $total = array_sum(CoreExt_Entity::entityFilterAttr($faltas, 'id', 'quantidade'));
-                $etapa = array_pop($faltas)->etapa;
+                $etapa = $this->etapaMaisAlta($faltas);
             }
         } elseif ($tipoFaltaPorComponente) {
             $faltas = $this->getFaltasComponentes();
@@ -1297,16 +1406,15 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
                     'quantidade'
                 ));
 
-                // Pega o id de ComponenteCurricular_Model_Componente da última etapa do array
-                $componenteEtapa = array_pop($falta);
+                // A maior etapa numérica (ou Rc) define se a frequência da disciplina já fechou.
+                $componenteEtapa = reset($falta);
+                $etapa = $this->etapaMaisAlta($falta);
 
                 $id = $componenteEtapa->get('componenteCurricular');
                 if (($this->isCyclicRegime() && !$ignorarSeriesCiclo)) {
                     $studentAbsence = LegacyStudentAbsence::find($componenteEtapa->get('faltaAluno'));
                     $id = $componenteEtapa->get('componenteCurricular') . '||' . $studentAbsence->matricula_id;
                 }
-
-                $etapa = $componenteEtapa->etapa;
 
                 // Usa stdClass como interface de acesso
                 $faltasComponentes[$id] = new stdClass;
@@ -1337,7 +1445,7 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
 
                 // Na última etapa seta situação presença como aprovado ou reprovado.
                 $lastStage = $this->getLastStage($enrollmentId, $classroomId, $id);
-                if ($etapa == $lastStage || $etapa == 'Rc') {
+                if ($this->mesmaEtapa($etapa, $lastStage) || (string) $etapa === 'Rc') {
                     $aprovado = ($faltasComponentes[$id]->porcentagemPresenca >= $this->getRegraAvaliacaoPorcentagemPresenca());
                     $faltasComponentes[$id]->situacao = $aprovado ? App_Model_MatriculaSituacao::APROVADO :
                         App_Model_MatriculaSituacao::REPROVADO;
@@ -3090,6 +3198,26 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
      * @throws CoreExt_Exception
      * @throws CoreExt_Service_Exception
      */
+    /**
+     * Recalcula média e etapa de todas as disciplinas a partir das notas
+     * já lançadas. O lançamento de uma disciplina não pode deixar outra
+     * com média/etapa antigas, senão a matrícula permanece Cursando.
+     */
+    public function sincronizaMediasComNotasLancadas(): void
+    {
+        if ($this->mediasSincronizadas) {
+            return;
+        }
+
+        if ((int) $this->getRegraAvaliacaoTipoNota() === RegraAvaliacao_Model_Nota_TipoValor::NENHUM) {
+            $this->mediasSincronizadas = true;
+
+            return;
+        }
+
+        $this->_updateNotaComponenteMedia();
+    }
+
     public function promover($novaSituacaoMatricula = null)
     {
         // Essa função é necessária para promoção pois precisamos considerar a
@@ -3320,6 +3448,25 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
      */
     protected function _updateNotaComponenteMedia()
     {
+        if ($this->mediasSincronizadas) {
+            return;
+        }
+
+        $this->mediasSincronizadas = true;
+
+        try {
+            $this->atualizaMediasDasNotas();
+        } finally {
+            $this->mediasSincronizadas = false;
+        }
+    }
+
+    /**
+     * Recalcula as médias. Separado para impedir reentrada enquanto a situação
+     * das disciplinas é gravada.
+     */
+    private function atualizaMediasDasNotas(): void
+    {
         $this->_loadNotas(false);
 
         $etapa = 1;
@@ -3375,13 +3522,9 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
             $notaAlunoId = $this->_getNotaAluno()->id;
 
             foreach ($this->getNotasComponentes() as $id => $notasComponentes) {
-                // busca última nota lançada e somente atualiza a média e situação da nota do mesmo componente curricular
-                // pois atualizar todas as médias de todos os componentes pode deixar o sistema com perda de performance e excesso de processamento
-
-                $currentComponenteCurricular = $this->getCurrentComponenteCurricular();
-
-                if (!isset($currentComponenteCurricular) || $currentComponenteCurricular == $id || (in_array($id, $this->codigoDisciplinasAglutinadas()) && in_array($currentComponenteCurricular, $this->codigoDisciplinasAglutinadas()))) {
-                    // Cria um array onde o índice é a etapa
+                // Atualiza todas as disciplinas. Se só a disciplina lançada for
+                // recalculada, outra pode ficar com etapa anterior e a matrícula
+                // permanece Cursando até a opção "atualizar matrícula".
                     $etapasNotas = $this->calculaEtapaNotasAglutinada($id, $this->getNotasComponentes());
 
                     $qtdeEtapas = $this->getOption('etapas');
@@ -3420,6 +3563,8 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
                         $notas[$etapa] = $nota;
                     }
 
+                    $etapa = $this->etapaDeFechamento($etapasNotas);
+
                     $notas = $this->_calculateNotasRecuperacoesEspecificas($id, $notas);
 
                     // Calcula a média por componente curricular
@@ -3443,7 +3588,6 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
                         }
 
                         $notaComponenteCurricularMedia->etapa = $etapa;
-                        $notaComponenteCurricularMedia->situacao = null;
 
                         $notaComponenteCurricularMedia->markOld();
                     } catch (Exception) {
@@ -3475,13 +3619,6 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
                             ]);
                         }
                     }
-
-                    // Atualiza a situação de acordo com o que foi inserido na média anteriormente
-                    $notaComponenteCurricularMedia->markOld();
-                    $notaComponenteCurricularMedia->situacao = $this->getSituacaoComponentesCurriculares()->componentesCurriculares[$id]->situacao;
-
-                    $this->getNotaComponenteMediaDataMapper()->save($notaComponenteCurricularMedia);
-                }
             }
 
             $this->deleteNotaComponenteCurricularMediaWithoutNotas($notaAlunoId);
@@ -3510,21 +3647,30 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
             return;
         }
 
-        $situacaoComponentes = $this->getSituacaoComponentesCurriculares();
-        $dataMapper = $this->getNotaComponenteMediaDataMapper();
+        // O boletim pode ter sido aberto para uma disciplina só. A situação
+        // gravada precisa considerar todas, senão uma delas fica Cursando.
+        $componentesOriginais = $this->getComponentes();
+        $this->reloadComponentes();
 
-        foreach ($medias as $media) {
-            $componenteId = $media->get('componenteCurricular');
-            if (!isset($situacaoComponentes->componentesCurriculares[$componenteId])) {
-                continue;
+        try {
+            $situacaoComponentes = $this->getSituacaoComponentesCurriculares();
+            $dataMapper = $this->getNotaComponenteMediaDataMapper();
+
+            foreach ($medias as $media) {
+                $componenteId = $media->get('componenteCurricular');
+                if (!isset($situacaoComponentes->componentesCurriculares[$componenteId])) {
+                    continue;
+                }
+                $novaSituacao = $situacaoComponentes->componentesCurriculares[$componenteId]->situacao;
+                if ($media->situacao === $novaSituacao) {
+                    continue;
+                }
+                $media->situacao = $novaSituacao;
+                $media->markOld();
+                $dataMapper->save($media);
             }
-            $novaSituacao = $situacaoComponentes->componentesCurriculares[$componenteId]->situacao;
-            if ($media->situacao === $novaSituacao) {
-                continue;
-            }
-            $media->situacao = $novaSituacao;
-            $media->markOld();
-            $dataMapper->save($media);
+        } finally {
+            $this->_setComponentes($componentesOriginais);
         }
     }
 

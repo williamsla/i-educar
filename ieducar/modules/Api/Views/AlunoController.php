@@ -695,9 +695,66 @@ class AlunoController extends ApiCoreController
         ';
 
         $turma = Portabilis_Utils_Database::selectRow($sql, $matriculaId);
-        $turma['nome'] = $this->toUtf8($turma['nome'], ['transform' => true]);
+        $turma['nome'] = $this->toUtf8($turma['nome'] ?? '', ['transform' => true]);
 
         return $turma;
+    }
+
+    /**
+     * Última turma da matrícula, inclusive enturmação já desativada no cancelamento.
+     */
+    protected function loadUltimaTurmaByMatriculaId($matriculaId)
+    {
+        $sql = '
+            SELECT turma.cod_turma as id,
+                   turma.nm_turma as nome
+              FROM pmieducar.matricula_turma
+              JOIN pmieducar.turma
+                ON turma.cod_turma = matricula_turma.ref_cod_turma
+             WHERE matricula_turma.ref_cod_matricula = $1
+             ORDER BY matricula_turma.ativo DESC,
+                      matricula_turma.data_exclusao DESC NULLS LAST,
+                      matricula_turma.sequencial DESC
+             LIMIT 1
+        ';
+
+        $turma = Portabilis_Utils_Database::selectRow($sql, $matriculaId);
+        $turma['nome'] = $this->toUtf8($turma['nome'] ?? '', ['transform' => true]);
+
+        return $turma;
+    }
+
+    protected function loadDataEntradaMatricula($matriculaId)
+    {
+        $sql = '
+            SELECT COALESCE(to_char(data_matricula, \'DD/MM/YYYY\'), to_char(data_cadastro, \'DD/MM/YYYY\'))
+              FROM pmieducar.matricula
+             WHERE cod_matricula = $1
+        ';
+
+        return Portabilis_Utils_Database::selectField($sql, $matriculaId) ?: '';
+    }
+
+    protected function loadDataCancelamentoMatricula($matriculaId)
+    {
+        $sql = '
+            SELECT COALESCE(
+                       to_char(m.data_exclusao, \'DD/MM/YYYY\'),
+                       (
+                           SELECT to_char(mt.data_exclusao, \'DD/MM/YYYY\')
+                             FROM pmieducar.matricula_turma mt
+                            WHERE mt.ref_cod_matricula = m.cod_matricula
+                              AND mt.data_exclusao IS NOT NULL
+                            ORDER BY mt.data_exclusao DESC
+                            LIMIT 1
+                       ),
+                       to_char(m.updated_at, \'DD/MM/YYYY\')
+                   )
+              FROM pmieducar.matricula m
+             WHERE m.cod_matricula = $1
+        ';
+
+        return Portabilis_Utils_Database::selectField($sql, $matriculaId) ?: '';
     }
 
     protected function loadEscolaNome($id)
@@ -1441,6 +1498,7 @@ class AlunoController extends ApiCoreController
             $matriculas->setOrderby('ano DESC, coalesce(m.data_matricula, m.data_cadastro) DESC, (CASE WHEN dependencia THEN 1 ELSE 0 END), nm_serie DESC, cod_matricula DESC, aprovado');
 
             $only_valid_boletim = $this->getRequest()->only_valid_boletim;
+            $somenteCanceladas = (string) $this->getRequest()->ativo === '0';
 
             $matriculas = $matriculas->lista(
                 null,
@@ -1455,7 +1513,7 @@ class AlunoController extends ApiCoreController
                 null,
                 null,
                 null,
-                1
+                $somenteCanceladas ? 0 : 1
             );
 
             $attrs = [
@@ -1502,6 +1560,21 @@ class AlunoController extends ApiCoreController
                 $matriculas[$index]['user_can_change_date'] = $this->loadAcessoDataEntradaSaida();
                 $matriculas[$index]['user_can_change_situacao'] = $this->isUsuarioAdmin();
                 $matriculas[$index]['transferencia_em_aberto'] = $this->possuiTransferenciaEmAberto($matricula['id']);
+
+                if ($somenteCanceladas) {
+                    if (empty($matriculas[$index]['turma_id'])) {
+                        $turmaCancelada = $this->loadUltimaTurmaByMatriculaId($matricula['id']);
+                        $matriculas[$index]['turma_id'] = $turmaCancelada['id'] ?? null;
+                        $matriculas[$index]['turma_nome'] = $turmaCancelada['nome'] ?? '';
+                    }
+
+                    $matriculas[$index]['data_entrada'] = $this->loadDataEntradaMatricula($matricula['id']);
+                    $matriculas[$index]['data_saida'] = $this->loadDataCancelamentoMatricula($matricula['id']);
+                    $matriculas[$index]['situacao'] = 'Cancelada';
+                    $matriculas[$index]['user_can_change_date'] = false;
+                    $matriculas[$index]['user_can_change_situacao'] = false;
+                    $matriculas[$index]['transferencia_em_aberto'] = false;
+                }
             }
 
             $attrs = [

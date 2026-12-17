@@ -4,7 +4,14 @@ function fixupTabelaMatriculas() {
   var $parentTd = $j('.botaolistagem[value=" Voltar "]').closest('tr').next().children().first();
       $parentTd.empty().removeAttr('bgcolor').removeAttr('style');
 
-  $j('<p>').addClass('title-table-matricula').html(stringUtils.toUtf8('<strong>Matrículas:</strong>')).appendTo($parentTd);
+  var $title = $j('<p>').addClass('title-table-matricula').html(stringUtils.toUtf8('<strong>Matrículas:</strong>'));
+  $j('<a>').attr('href', 'javascript:void(0)')
+           .attr('id', 'btn-matriculas-canceladas')
+           .addClass('decorated')
+           .css('margin-left', '12px')
+           .html('Exibir matrículas canceladas')
+           .appendTo($title);
+  $title.appendTo($parentTd);
 
   var $table = $j('<table class="tablelistagem">').attr('id', 'matriculas').addClass('styled horizontal-expand').hide();
   var $tr    = $j('<tr>');
@@ -238,6 +245,106 @@ const handlePostDataSaida = function(dataresponse){
     handleMessages(dataresponse.msgs);
   }
 }
+
+function renderMatriculasCanceladas(matriculas) {
+  $j('#matriculas-canceladas-wrap').remove();
+
+  var $wrap = $j('<div>').attr('id', 'matriculas-canceladas-wrap');
+  $j('<p>').addClass('title-table-matricula')
+           .html(stringUtils.toUtf8('<strong>Matrículas canceladas:</strong>'))
+           .appendTo($wrap);
+
+  if (!matriculas || matriculas.length < 1) {
+    $j('<p>').addClass('notice simple-block')
+             .html('Nenhuma matrícula cancelada.')
+             .appendTo($wrap);
+    $wrap.insertAfter($j('#matriculas'));
+    return;
+  }
+
+  var $table = $j('<table class="tablelistagem">').attr('id', 'matriculas-canceladas').addClass('styled horizontal-expand');
+  var $header = $j('<tr>');
+
+  $j('<th>').html('').appendTo($header);
+  $j('<th>').html('Ano').appendTo($header);
+  $j('<th>').html(stringUtils.toUtf8('Situação')).appendTo($header);
+  $j('<th>').html('Turma').appendTo($header);
+  $j('<th>').html(stringUtils.toUtf8('Série')).appendTo($header);
+  $j('<th>').html('Curso').appendTo($header);
+  $j('<th>').html('Escola').appendTo($header);
+  $j('<th>').html('Entrada').appendTo($header);
+  $j('<th>').html(stringUtils.toUtf8('Cancelamento')).appendTo($header);
+  $header.appendTo($table);
+
+  $j.each(matriculas, function(index, matricula) {
+    var $tr = $j('<tr>').addClass('matricula-cancelada');
+    var linkToMatricula = '';
+
+    if (matricula.user_can_access) {
+      linkToMatricula = $j('<a>').attr('href', 'educar_matricula_det.php?cod_matricula=' + matricula.id)
+                                 .html('Visualizar')
+                                 .addClass('decorated');
+    }
+
+    $j('<td>').html(linkToMatricula).addClass('center').appendTo($tr);
+    $j('<td>').html(matricula.ano).appendTo($tr);
+    $j('<td>').html(matricula.situacao).appendTo($tr);
+    $j('<td>').html(matricula.turma_id
+      ? '<a style="color:#47728f; padding: 0 8px;" target="_blank" href="/intranet/educar_turma_det.php?cod_turma=' + matricula.turma_id + '">' + (matricula.turma_nome || '') + '</a>'
+      : (matricula.turma_nome || '')
+    ).appendTo($tr);
+    $j('<td>').html('<a style="color:#47728f; padding: 0 8px;" target="_blank" href="/intranet/educar_serie_det.php?cod_serie=' + matricula.serie_id + '">' + (matricula.serie_nome || '') + '</a>').appendTo($tr);
+    $j('<td>').html('<a style="color:#47728f; padding: 0 8px;" target="_blank" href="/intranet/educar_curso_det.php?cod_curso=' + matricula.curso_id + '">' + (matricula.curso_nome || '') + '</a>').appendTo($tr);
+    $j('<td>').html('<a style="color:#47728f; padding: 0 8px;" target="_blank" href="/intranet/educar_escola_det.php?cod_escola=' + matricula.escola_id + '">' + (matricula.escola_nome || '') + '</a>').appendTo($tr);
+    $j('<td>').html(matricula.data_entrada || '').appendTo($tr);
+    $j('<td>').html(matricula.data_saida || '').appendTo($tr);
+    $tr.appendTo($table);
+  });
+
+  $table.find('tr:even').addClass('even');
+  $table.appendTo($wrap);
+  $wrap.insertAfter($j('#matriculas'));
+}
+
+var handleGetMatriculasCanceladas = function(dataResponse) {
+  try {
+    handleMessages(dataResponse.msgs);
+    renderMatriculasCanceladas(dataResponse.matriculas || []);
+    $j('#btn-matriculas-canceladas').html('Ocultar matrículas canceladas');
+  } catch (error) {
+    $j('#btn-matriculas-canceladas').html('Exibir matrículas canceladas');
+    alert('Erro ao carregar matrículas canceladas, detalhes:\n\n' + error);
+  }
+};
+
+function toggleMatriculasCanceladas() {
+  if ($j('#matriculas-canceladas-wrap').length) {
+    $j('#matriculas-canceladas-wrap').remove();
+    $j('#btn-matriculas-canceladas').html('Exibir matrículas canceladas');
+    return;
+  }
+
+  $j('#btn-matriculas-canceladas').html('Carregando...');
+
+  getResource({
+    url: getResourceUrlBuilder.buildUrl('/module/Api/aluno', 'matriculas'),
+    dataType: 'json',
+    data: {
+      aluno_id: $j('#aluno_id').val(),
+      ativo: 0
+    },
+    success: handleGetMatriculasCanceladas,
+    error: function() {
+      $j('#btn-matriculas-canceladas').html('Exibir matrículas canceladas');
+      alert('Erro ao carregar matrículas canceladas.');
+    }
+  });
+}
+
+$j(document).on('click', '#btn-matriculas-canceladas', function(event) {
+  event.preventDefault();
+  toggleMatriculasCanceladas();
+});
 
 var getMatriculas = function() {
   var data = {

@@ -45,12 +45,13 @@ class PromocaoApiController extends ApiCoreController
 
     protected function loadNextMatriculaId($currentMatriculaId)
     {
-        $escolaId = $this->getRequest()->escola == '' ? 0 : $this->getRequest()->escola;
-        $cursoId = empty($this->getRequest()->curso) ? 0 : $this->getRequest()->curso;
-        $serieId = empty($this->getRequest()->serie) ? 0 : $this->getRequest()->serie;
-        $turmaId = empty($this->getRequest()->turma) ? 0 : $this->getRequest()->turma;
-        $matricula = empty($this->getRequest()->matricula) ? 10 : $this->getRequest()->matricula;
-        $regraDeAvaliacao = empty($this->getRequest()->regras_avaliacao_id) ? 0 : $this->getRequest()->regras_avaliacao_id;
+        $escolaId = $this->requestId('escola');
+        $cursoId = $this->requestId('curso');
+        $serieId = $this->requestId('serie');
+        $turmaId = $this->requestId('turma');
+        $matriculaId = $this->requestId('matricula');
+        $situacaoMatricula = $this->requestId('situacaoMatricula') ?: 10;
+        $regraDeAvaliacao = $this->requestId('regras_avaliacao_id');
 
         $sql = 'SELECT m.cod_matricula FROM pmieducar.matricula AS m
                 INNER JOIN pmieducar.aluno ON aluno.cod_aluno = m.ref_cod_aluno
@@ -64,14 +65,15 @@ class PromocaoApiController extends ApiCoreController
                 AND ref_cod_matricula > $2
                 AND (CASE WHEN $3 = 0  THEN TRUE ELSE $3 = m.ref_ref_cod_escola END)
                 AND (CASE WHEN $4 = 0  THEN TRUE ELSE $4 = m.ref_cod_curso END)
-                AND (CASE WHEN $5 = 0  THEN TRUE ELSE $5 = m.ref_ref_cod_serie END)
+                AND (CASE WHEN $6 <> 0 OR $5 = 0 THEN TRUE ELSE $5 = m.ref_ref_cod_serie END)
                 AND (CASE WHEN $6 = 0  THEN TRUE ELSE $6 = mt.ref_cod_turma END)
+                AND (CASE WHEN $9 = 0 THEN TRUE ELSE $9 = m.cod_matricula END)
                 AND (CASE WHEN $7 = 10 THEN TRUE WHEN $7 = 9  THEN m.aprovado NOT IN (4,6) ELSE $7 = m.aprovado END)
                 AND (CASE WHEN $8 = 0  THEN TRUE ELSE $8 = ra.regra_avaliacao_id END)
                 ORDER BY ref_cod_matricula LIMIT 1';
 
         $options = [
-            'params' => [$this->getRequest()->ano, $currentMatriculaId, $escolaId, $cursoId, $serieId, $turmaId, $matricula, $regraDeAvaliacao],
+            'params' => [$this->getRequest()->ano, $currentMatriculaId, $escolaId, $cursoId, $serieId, $turmaId, $situacaoMatricula, $regraDeAvaliacao, $matriculaId],
             'return_only' => 'first-field',
         ];
 
@@ -303,6 +305,13 @@ class PromocaoApiController extends ApiCoreController
         }
     }
 
+    protected function requestId(string $key): int
+    {
+        $value = $this->getRequest()->$key ?? null;
+
+        return is_numeric($value) ? (int) $value : 0;
+    }
+
     protected function matriculaId()
     {
         return isset($this->_matriculaId) ? $this->_matriculaId : $this->getRequest()->matricula_id;
@@ -318,14 +327,15 @@ class PromocaoApiController extends ApiCoreController
     protected function getQuantidadeMatriculas()
     {
         if ($this->canGetQuantidadeMatriculas()) {
-            $escolaId = empty($this->getRequest()->escola) ? 0 : $this->getRequest()->escola;
-            $cursoId = empty($this->getRequest()->curso) ? 0 : $this->getRequest()->curso;
-            $serieId = empty($this->getRequest()->serie) ? 0 : $this->getRequest()->serie;
-            $turmaId = empty($this->getRequest()->turma) ? 0 : $this->getRequest()->turma;
-            $situacaoMatricula = empty($this->getRequest()->matricula) ? 10 : $this->getRequest()->situacaoMatricula;
-            $regraDeAvaliacao = empty($this->getRequest()->regras_avaliacao_id) ? 0 : $this->getRequest()->regras_avaliacao_id;
+            $escolaId = $this->requestId('escola');
+            $cursoId = $this->requestId('curso');
+            $serieId = $this->requestId('serie');
+            $turmaId = $this->requestId('turma');
+            $matriculaId = $this->requestId('matricula');
+            $situacaoMatricula = $this->requestId('situacaoMatricula') ?: 10;
+            $regraDeAvaliacao = $this->requestId('regras_avaliacao_id');
 
-            $sql = 'SELECT count(m.cod_matricula)
+            $sql = 'SELECT count(DISTINCT m.cod_matricula)
                     FROM pmieducar.matricula AS m
                     INNER JOIN pmieducar.aluno ON aluno.cod_aluno = m.ref_cod_aluno
                     INNER JOIN pmieducar.matricula_turma AS mt ON mt.ref_cod_matricula = m.cod_matricula
@@ -337,12 +347,13 @@ class PromocaoApiController extends ApiCoreController
                     AND mt.ativo = 1
                     AND (CASE WHEN $2 = 0  THEN TRUE ELSE $2 = m.ref_ref_cod_escola END)
                     AND (CASE WHEN $3 = 0  THEN TRUE ELSE $3 = m.ref_cod_curso END)
-                    AND (CASE WHEN $4 = 0  THEN TRUE ELSE $4 = m.ref_ref_cod_serie END)
+                    AND (CASE WHEN $5 <> 0 OR $4 = 0 THEN TRUE ELSE $4 = m.ref_ref_cod_serie END)
                     AND (CASE WHEN $5 = 0  THEN TRUE ELSE $5 = mt.ref_cod_turma END)
+                    AND (CASE WHEN $8 = 0 THEN TRUE ELSE $8 = m.cod_matricula END)
                     AND (CASE WHEN $6 = 10 THEN TRUE WHEN $6 = 9  THEN m.aprovado NOT IN (4,6) ELSE $6 = m.aprovado END)
                     AND (CASE WHEN $7 = 0  THEN TRUE ELSE $7 = ra.regra_avaliacao_id END)';
 
-            $options = ['params' => [$this->getRequest()->ano, $escolaId, $cursoId, $serieId, $turmaId, $situacaoMatricula, $regraDeAvaliacao], 'return_only' => 'first-field'];
+            $options = ['params' => [$this->getRequest()->ano, $escolaId, $cursoId, $serieId, $turmaId, $situacaoMatricula, $regraDeAvaliacao, $matriculaId], 'return_only' => 'first-field'];
 
             return Portabilis_Utils_Database::fetchPreparedQuery($sql, $options);
         }

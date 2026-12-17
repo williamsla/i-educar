@@ -985,12 +985,12 @@ return new class extends clsDetalhe
         $scripts = [
             '/vendor/legacy/Portabilis/Assets/Javascripts/Utils.js',
             '/vendor/legacy/Portabilis/Assets/Javascripts/ClientApi.js',
-            '/vendor/legacy/Cadastro/Assets/Javascripts/AlunoShow.js?version=6',
+            '/vendor/legacy/Cadastro/Assets/Javascripts/AlunoShow.js?version=7',
         ];
 
         Portabilis_View_Helper_Application::loadJavascript(viewInstance: $this, files: $scripts);
 
-        $styles = ['/vendor/legacy/Cadastro/Assets/Stylesheets/Aluno.css'];
+        $styles = ['/vendor/legacy/Cadastro/Assets/Stylesheets/Aluno.css?version=2'];
 
         Portabilis_View_Helper_Application::loadStylesheet(viewInstance: $this, files: $styles);
     }

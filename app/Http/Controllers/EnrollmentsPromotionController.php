@@ -62,7 +62,7 @@ class EnrollmentsPromotionController extends Controller
 
     private function getEnrollmentsByFilterSql(): string
     {
-        return 'SELECT m.cod_matricula FROM pmieducar.matricula AS m
+        return 'SELECT DISTINCT m.cod_matricula FROM pmieducar.matricula AS m
                     INNER JOIN pmieducar.matricula_turma AS mt ON m.cod_matricula = mt.ref_cod_matricula
                     INNER JOIN pmieducar.serie as s on m.ref_ref_cod_serie = s.cod_serie
                     INNER JOIN modules.regra_avaliacao_serie_ano as ra on ra.serie_id = s.cod_serie and ra.ano_letivo = m.ano
@@ -74,12 +74,12 @@ class EnrollmentsPromotionController extends Controller
                    AND (CASE WHEN :matricula = 0  THEN true else :matricula = m.cod_matricula END)
                    AND (CASE WHEN :escolaId = 0  THEN true else :escolaId = m.ref_ref_cod_escola END)
                    AND (CASE WHEN :cursoId = 0  THEN true else :cursoId = m.ref_cod_curso END)
-                   AND (CASE WHEN :serieId = 0  THEN true else :serieId = m.ref_ref_cod_serie END)
+                   AND (CASE WHEN :turmaId <> 0 THEN true WHEN :serieId = 0 THEN true ELSE :serieId = m.ref_ref_cod_serie END)
                    AND (CASE WHEN :turmaId = 0  THEN true else :turmaId = mt.ref_cod_turma END)
                    AND (CASE WHEN :matriculaSituacao = 10 THEN true
-                             WHEN :matriculaSituacao = 9  THEN m.aprovado NOT IN (4,6) ELSE :turmaId = m.aprovado END)
+                             WHEN :matriculaSituacao = 9  THEN m.aprovado NOT IN (4,6) ELSE :matriculaSituacao = m.aprovado END)
                     AND (CASE WHEN :regraDeAvaliacao = 0  THEN true ELSE :regraDeAvaliacao = ra.regra_avaliacao_id END)
-                ORDER BY ref_cod_matricula
+                ORDER BY m.cod_matricula
                 ';
     }
 

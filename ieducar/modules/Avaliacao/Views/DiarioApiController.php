@@ -1031,6 +1031,10 @@ class DiarioApiController extends ApiCoreController
                 // seta id da matricula a ser usado pelo metodo serviceBoletim
                 $this->setCurrentMatriculaId($matriculaId);
 
+                $deslocado = $enrollment->abandono || $enrollment->reclassificado || $enrollment->falecido
+                    || $enrollment->transferido || $enrollment->remanejado;
+                $this->promoveSituacaoFinalPendente($registration, $ultimaEtapa, $deslocado);
+
                 if (!($enrollment->abandono || $enrollment->reclassificado || $enrollment->falecido)) {
                     $matricula['componentes_curriculares'] = $this->loadComponentesCurricularesForMatricula(
                         $matriculaId,
@@ -1039,10 +1043,6 @@ class DiarioApiController extends ApiCoreController
                         $enrollment
                     );
                 }
-
-                $deslocado = $enrollment->abandono || $enrollment->reclassificado || $enrollment->falecido
-                    || $enrollment->transferido || $enrollment->remanejado;
-                $this->promoveSituacaoFinalPendente($registration, $ultimaEtapa, $deslocado);
 
                 $matricula['bloquear_troca_de_situacao'] = $registration->isLockedToChangeStatus();
                 $matricula['situacao'] = (int) $registration->aprovado;
@@ -1106,7 +1106,18 @@ class DiarioApiController extends ApiCoreController
      */
     protected function promoveSituacaoFinalPendente(LegacyRegistration $registration, bool $ultimaEtapa, bool $deslocado): void
     {
-        if (!$ultimaEtapa || $deslocado || $registration->isLockedToChangeStatus()) {
+        if ($deslocado || $registration->isLockedToChangeStatus()) {
+            return;
+        }
+
+        if ($ultimaEtapa) {
+            try {
+                $this->serviceBoletim()->sincronizaMediasComNotasLancadas();
+            } catch (Throwable) {
+            }
+        }
+
+        if (!$ultimaEtapa) {
             return;
         }
 

@@ -105,8 +105,14 @@ return new class extends clsDetalhe
             $nm_aluno = $det_aluno['nome_aluno'];
         }
 
+        $matriculaAtiva = dbBool(val: $registro['ativo']);
+
         if ($registro['cod_matricula']) {
             $this->addDetalhe(detalhe: ['Número Matrícula', $registro['cod_matricula']]);
+        }
+
+        if (!$matriculaAtiva) {
+            $this->addDetalhe(detalhe: ['Registro', 'Matrícula cancelada']);
         }
 
         if ($nm_aluno) {
@@ -262,7 +268,7 @@ return new class extends clsDetalhe
 
         $obj_permissoes = new clsPermissoes;
 
-        if ($obj_permissoes->permissao_cadastra(int_processo_ap: 578, int_idpes_usuario: $this->pessoa_logada, int_soma_nivel_acesso: 7)) {
+        if ($matriculaAtiva && $obj_permissoes->permissao_cadastra(int_processo_ap: 578, int_idpes_usuario: $this->pessoa_logada, int_soma_nivel_acesso: 7)) {
             // verifica se existe transferencia
             if ($registro['aprovado'] != 4 && $registro['aprovado'] != 6) {
                 $obj_transferencia = new clsPmieducarTransferenciaSolicitacao;
