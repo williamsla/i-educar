@@ -132,8 +132,9 @@ class StudentScoreService
     }
 
     /**
-     * Situação do aluno na disciplina, a mesma do boletim do i-Educar:
-     * a situação gravada no componente e, se ainda não houver, a da matrícula.
+     * Situação do aluno na disciplina, na matrícula desta escola e turma.
+     * Transferência, remanejamento, abandono, reclassificação e falecimento
+     * são os da matrícula. Nos demais casos vale a situação do componente.
      *
      * @return array<int, array{registration_id: int, situation: string}>
      */
@@ -144,6 +145,13 @@ class StudentScoreService
                 SELECT DISTINCT ON (matricula.cod_matricula)
                     matricula.cod_matricula AS registration_id,
                     CASE
+                        WHEN matricula_turma.remanejado
+                            OR matricula_turma.transferido
+                            OR matricula_turma.reclassificado
+                            OR matricula_turma.abandono
+                            OR matricula_turma.falecido
+                            OR matricula.aprovado IN (4, 5, 6, 15)
+                            THEN view_situacao.texto_situacao
                         WHEN COALESCE(relatorio.get_situacao_componente(nota_componente_curricular_media.situacao), '') = ''
                             THEN view_situacao.texto_situacao
                         ELSE relatorio.get_situacao_componente(nota_componente_curricular_media.situacao)
