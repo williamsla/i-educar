@@ -181,6 +181,9 @@ Edite os dois arquivos com:
 - `APP_URL` correto por cidade
 - `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`
 - `SESSION_COOKIE` e `REDIS_PREFIX` unicos por cidade
+- `PMD_CITY`, `PMD_STATE`, `PMD_MAP_LATITUDE`, `PMD_MAP_LONGITUDE`, `PMD_MAP_ZOOM` (Pré-Matrícula)
+
+As chaves do frontend (`VITE_GOOGLE_API_KEY`, `VITE_FROALA_KEY`) ficam em `docker/pmd.env` e entram no build da imagem. Veja a secao 8.2.
 
 ### 7.2 Build e subida
 
@@ -250,6 +253,17 @@ ENABLE_PACKAGE_PRE_MATRICULA=true \
 ```
 
 Se habilitar `ENABLE_PACKAGE_DESPESAS=true` ou `ENABLE_PACKAGE_MERENDA=true`, o build **exige** token: defina `GIT_TOKEN` no ambiente **antes** de `./docker/build-push-registry.sh` (o script monta `--secret id=git_token,env=GIT_TOKEN`), ou use `GIT_TOKEN_FILE=/caminho/arquivo.txt` com o token numa linha. Com `sudo`, use `sudo -E` ou `sudo env GIT_TOKEN=...` para o Docker receber a variavel. Nao use `--build-arg` com o token (fica no historico da imagem).
+
+Se habilitar `ENABLE_PACKAGE_PRE_MATRICULA=true`, as chaves do frontend (`VITE_GOOGLE_API_KEY`, `VITE_FROALA_KEY`, etc.) entram no `yarn build` da imagem. Elas **nao** vêm do `.env` da cidade e **nao** devem ir para o GitHub:
+
+```bash
+cp docker/pmd.env.example docker/pmd.env
+# edite docker/pmd.env e preencha VITE_GOOGLE_API_KEY e VITE_FROALA_KEY
+ENABLE_PACKAGE_PRE_MATRICULA=true \
+./docker/build-push-registry.sh
+```
+
+O script monta `docker/pmd.env` como secret BuildKit (`--secret id=pmd_env`). Caminho alternativo: `PMD_ENV_FILE=/caminho/pmd.env`. Variaveis de runtime de cada cidade (`PMD_CITY`, `PMD_MAP_LATITUDE`, `PMD_MAP_LONGITUDE`, `PMD_MAP_ZOOM`) continuam no `.env` da cidade, injetado pelo Compose na subida do container.
 
 ### 8.3 Preparar variaveis de deploy
 

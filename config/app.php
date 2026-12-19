@@ -211,4 +211,12 @@ return [
     */
     'annual_concept' => env('ANNUAL_CONCEPT', false),
 
+    /*
+    | Modal na tela de login para pais e responsáveis que chegaram no acesso
+    | administrativo em vez da Pré-Matrícula Digital.
+    */
+    'login_pre_matricula_modal' => filter_var(env('LOGIN_PRE_MATRICULA_MODAL', true), FILTER_VALIDATE_BOOLEAN),
+
+    'pre_matricula_url' => env('PRE_MATRICULA_URL', '/pre-matricula-digital'),
+
 ];

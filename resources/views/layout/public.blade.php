@@ -28,28 +28,30 @@
         $mostrarBotoesAjuda = true;
         
         // FUNÇÃO SIMPLES PARA OBTER URL
-        function getSimpleImageUrl($path) {
-            if (!$path) return null;
-            
-            if (filter_var($path, FILTER_VALIDATE_URL)) {
-                return $path;
+        if (!function_exists('getSimpleImageUrl')) {
+            function getSimpleImageUrl($path) {
+                if (!$path) return null;
+
+                if (filter_var($path, FILTER_VALIDATE_URL)) {
+                    return $path;
+                }
+
+                // Tentar storage público
+                $cleanPath = preg_replace('/^public\//', '', $path);
+
+                // Verificar se existe no storage
+                if (Storage::disk('public')->exists($cleanPath)) {
+                    return Storage::disk('public')->url($cleanPath);
+                }
+
+                // Tentar caminho físico
+                $publicPath = 'storage/' . $cleanPath;
+                if (file_exists(public_path($publicPath))) {
+                    return asset($publicPath);
+                }
+
+                return null;
             }
-            
-            // Tentar storage público
-            $cleanPath = preg_replace('/^public\//', '', $path);
-            
-            // Verificar se existe no storage
-            if (Storage::disk('public')->exists($cleanPath)) {
-                return Storage::disk('public')->url($cleanPath);
-            }
-            
-            // Tentar caminho físico
-            $publicPath = 'storage/' . $cleanPath;
-            if (file_exists(public_path($publicPath))) {
-                return asset($publicPath);
-            }
-            
-            return null;
         }
         
         // TENTAR OBTER CONFIGURAÇÕES COM LOGS DE DEBUG
@@ -127,6 +129,11 @@
             'whatsappUrl' => $whatsappUrl,
             'mostrarBotoesAjuda' => $mostrarBotoesAjuda,
         ]);
+
+        $mostrarAtalhoPreMatricula = (bool) config('app.login_pre_matricula_modal')
+            && request()->routeIs('login');
+        $mostrarModalPreMatricula = $mostrarAtalhoPreMatricula && !$errors->any();
+        $urlPreMatricula = config('app.pre_matricula_url', '/pre-matricula-digital');
     @endphp
     
     <!-- Estilo inline para a imagem de fundo configurável -->
@@ -240,6 +247,13 @@
                 </button>
             </form>
 
+            @if($mostrarAtalhoPreMatricula)
+            <p class="pre-matricula-login-link">
+                É pai, mãe ou responsável?
+                <a href="{{ $urlPreMatricula }}">Acesse a Pré-Matrícula Digital</a>
+            </p>
+            @endif
+
             <!-- LINKS DE SUPORTE -->
             @if($mostrarBotoesAjuda)
             <div class="support-section">
@@ -265,6 +279,29 @@
         </div>
     </div>
 </div>
+
+@if($mostrarModalPreMatricula)
+<div id="modal-pre-matricula" class="pre-matricula-modal" role="dialog" aria-modal="true" aria-labelledby="modal-pre-matricula-titulo" hidden>
+    <div class="pre-matricula-modal__dialog">
+        <div class="pre-matricula-modal__icon" aria-hidden="true">
+            <i class="fas fa-user-graduate"></i>
+        </div>
+        <h2 id="modal-pre-matricula-titulo">Pré-Matrícula Digital</h2>
+        <p>
+            Se você é pai, mãe ou responsável e deseja solicitar vaga ou acompanhar uma inscrição,
+            o acesso é pela Pré-Matrícula Digital. Esta tela de login é exclusiva para servidores.
+        </p>
+        <div class="pre-matricula-modal__actions">
+            <a href="{{ $urlPreMatricula }}" class="btn btn-primary pre-matricula-modal__cta">
+                Ir para a Pré-Matrícula Digital
+            </a>
+            <button type="button" class="btn pre-matricula-modal__dismiss" id="modal-pre-matricula-fechar">
+                Sou servidor, continuar no login
+            </button>
+        </div>
+    </div>
+</div>
+@endif
 
 <!-- JAVASCRIPT -->
 <script>
@@ -297,6 +334,40 @@
                 loginButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Carregando...';
                 loginButton.disabled = true;
             });
+        }
+
+        const modalPreMatricula = document.getElementById('modal-pre-matricula');
+        const fecharModalPreMatricula = document.getElementById('modal-pre-matricula-fechar');
+        const chaveModalPreMatricula = 'ieducar_login_pre_matricula_modal';
+
+        function ocultarModalPreMatricula() {
+            if (!modalPreMatricula) {
+                return;
+            }
+
+            modalPreMatricula.hidden = true;
+            document.body.classList.remove('pre-matricula-modal-aberto');
+        }
+
+        if (modalPreMatricula && sessionStorage.getItem(chaveModalPreMatricula) !== '1') {
+            modalPreMatricula.hidden = false;
+            document.body.classList.add('pre-matricula-modal-aberto');
+
+            const ctaPreMatricula = modalPreMatricula.querySelector('.pre-matricula-modal__cta');
+            if (ctaPreMatricula) {
+                ctaPreMatricula.focus();
+            }
+
+            if (fecharModalPreMatricula) {
+                fecharModalPreMatricula.addEventListener('click', function() {
+                    sessionStorage.setItem(chaveModalPreMatricula, '1');
+                    ocultarModalPreMatricula();
+                    const loginInput = document.getElementById('login');
+                    if (loginInput) {
+                        loginInput.focus();
+                    }
+                });
+            }
         }
     });
 </script>

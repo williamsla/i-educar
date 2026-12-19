@@ -146,8 +146,10 @@ COPY docker/php/entrypoint.prod.sh /usr/local/bin/entrypoint.prod.sh
 COPY docker/php/install-extra-packages.sh /usr/local/bin/install-extra-packages.sh
 
 # Token para clones privados: passe com buildx --secret id=git_token,env=GIT_TOKEN
-# (nao use --build-arg com token: fica no historico da imagem e aciona SecretsUsedInArgOrEnv).
+# Chaves do frontend do Pré-Matrícula: --secret id=pmd_env,src=docker/pmd.env
+# (nao use --build-arg com token/chave: fica no historico da imagem e aciona SecretsUsedInArgOrEnv).
 RUN --mount=type=secret,id=git_token,required=false \
+    --mount=type=secret,id=pmd_env,required=false \
     chmod +x /usr/local/bin/entrypoint.prod.sh /usr/local/bin/install-extra-packages.sh \
     && export GIT_TOKEN="$(cat /run/secrets/git_token 2>/dev/null | tr -d '\n' || true)" \
     && IEDUCAR_SKIP_DB=1 \

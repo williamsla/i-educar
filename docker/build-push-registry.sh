@@ -3,7 +3,7 @@ set -eu
 
 # Obrigatorio: REGISTRY_HOST, REGISTRY_NAMESPACE (export ou na mesma linha).
 # IMAGE_TAG opcional: se vazio, usa o sha curto (8 caracteres) do HEAD.
-# Opcional: ENABLE_PACKAGE_*, PACKAGE_REF_*, GIT_TOKEN (BuildKit --secret, nao --build-arg).
+# Opcional: ENABLE_PACKAGE_*, PACKAGE_REF_*, GIT_TOKEN e PMD_ENV_FILE (BuildKit --secret, nao --build-arg).
 # Exemplo:
 #   REGISTRY_HOST=container-registry.br-ne1.magalu.cloud \
 #   REGISTRY_NAMESPACE=ieducar \
@@ -60,6 +60,21 @@ else
   echo ">> Secret git_token: nao montado (GIT_TOKEN e GIT_TOKEN_FILE vazios)."
 fi
 
+# Secret BuildKit id=pmd_env: chaves VITE_* do Pré-Matrícula (Maps, Froala, etc.).
+# O arquivo fica fora do Git. Default: docker/pmd.env
+PMD_SECRET_ARGS=""
+PMD_ENV_FILE="${PMD_ENV_FILE:-docker/pmd.env}"
+if [ "${ENABLE_PACKAGE_PRE_MATRICULA:-false}" = "true" ]; then
+  if [ -f "${PMD_ENV_FILE}" ]; then
+    PMD_SECRET_ARGS="--secret id=pmd_env,src=${PMD_ENV_FILE}"
+    echo ">> Secret pmd_env: a partir de ${PMD_ENV_FILE}"
+  else
+    echo ">> AVISO: ENABLE_PACKAGE_PRE_MATRICULA=true e ${PMD_ENV_FILE} ausente." >&2
+    echo ">>        Copie docker/pmd.env.example para docker/pmd.env e preencha as chaves." >&2
+    echo ">>        Sem isso o yarn build grava VITE_GOOGLE_API_KEY vazia no frontend." >&2
+  fi
+fi
+
 needs_git_token="false"
 if [ "${ENABLE_PACKAGE_DESPESAS:-false}" = "true" ] || [ "${ENABLE_PACKAGE_MERENDA:-false}" = "true" ]; then
   needs_git_token="true"
@@ -90,6 +105,7 @@ docker buildx build \
   --build-arg PACKAGE_REPO_MERENDA="${PACKAGE_REPO_MERENDA:-}" \
   --build-arg PACKAGE_REPO_DESPESAS="${PACKAGE_REPO_DESPESAS:-}" \
   ${GIT_SECRET_ARGS} \
+  ${PMD_SECRET_ARGS} \
   -t "${APP_IMAGE}" \
   --push \
   .

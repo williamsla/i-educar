@@ -715,3 +715,103 @@ body {
 .help-section.hidden {
     display: none;
 }
+
+.pre-matricula-login-link {
+    margin-top: 1.2rem;
+    font-size: 0.9rem;
+    color: #7f8c8d;
+    font-family: 'Open Sans', sans-serif;
+    text-align: center;
+}
+
+.pre-matricula-login-link a {
+    color: var(--secondary);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.pre-matricula-login-link a:hover {
+    text-decoration: underline;
+}
+
+body.pre-matricula-modal-aberto {
+    overflow: hidden;
+}
+
+.pre-matricula-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    background: rgba(44, 62, 80, 0.72);
+}
+
+.pre-matricula-modal[hidden] {
+    display: none;
+}
+
+.pre-matricula-modal__dialog {
+    width: 100%;
+    max-width: 480px;
+    background: #fff;
+    border-radius: 16px;
+    padding: 2rem 1.75rem 1.75rem;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+    text-align: center;
+}
+
+.pre-matricula-modal__icon {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 1rem;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(52, 152, 219, 0.12);
+    color: var(--secondary);
+    font-size: 1.6rem;
+}
+
+.pre-matricula-modal__dialog h2 {
+    color: var(--primary);
+    font-size: 1.45rem;
+    margin-bottom: 0.8rem;
+}
+
+.pre-matricula-modal__dialog p {
+    color: var(--text);
+    font-family: 'Open Sans', sans-serif;
+    font-size: 0.98rem;
+    margin-bottom: 1.5rem;
+}
+
+.pre-matricula-modal__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.pre-matricula-modal__cta {
+    text-decoration: none;
+}
+
+.pre-matricula-modal__dismiss {
+    background: #fff;
+    color: var(--primary);
+    border: 1px solid var(--border);
+    height: 50px;
+}
+
+.pre-matricula-modal__dismiss:hover {
+    background: var(--light);
+}
+
+@media (max-width: 768px) {
+    .pre-matricula-modal__dialog {
+        padding: 1.5rem 1.2rem;
+    }
+}

@@ -20,6 +20,11 @@ ieducar-*.tar.gz
 .env
 .env.host
 .env.testing
+.env.*
+!.env.example
+!.env.*.example
+docker/pmd.env
+docker/.env.registry
 .php-cs-fixer.cache
 docker-compose.override.yml
 

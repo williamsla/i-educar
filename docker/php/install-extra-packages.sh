@@ -228,6 +228,154 @@ require_git_token() {
   fi
 }
 
+# Substitui ou acrescenta KEY=VALUE num arquivo .env.
+upsert_env_assignment() {
+  env_file="$1"
+  key="$2"
+  value="$3"
+  tmp=$(mktemp)
+  if [ -f "$env_file" ]; then
+    grep -v -E "^[[:space:]]*(export[[:space:]]+)?${key}=" "$env_file" > "$tmp" || true
+  else
+    : > "$tmp"
+  fi
+  printf '%s=%s\n' "$key" "$value" >> "$tmp"
+  mv "$tmp" "$env_file"
+}
+
+# Copia atribuicoes KEY=VALUE de um arquivo para outro, ignorando comentarios.
+overlay_env_assignments() {
+  src="$1"
+  dest="$2"
+  [ -f "$src" ] || return 0
+
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=$(printf '%s' "$line" | tr -d '\r')
+    case "$line" in
+      ''|'#'*) continue ;;
+    esac
+    case "$line" in
+      export\ *) line=${line#export } ;;
+    esac
+    case "$line" in
+      *=*) ;;
+      *) continue ;;
+    esac
+    key=${line%%=*}
+    value=${line#*=}
+    key=$(printf '%s' "$key" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    case "$key" in
+      ''|*[!A-Za-z0-9_]*) continue ;;
+    esac
+    upsert_env_assignment "$dest" "$key" "$value"
+  done < "$src"
+}
+
+env_file_value() {
+  file="$1"
+  key="$2"
+  [ -f "$file" ] || return 0
+  awk -v key="$key" '
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (line ~ /^[[:space:]]*#/ || line ~ /^[[:space:]]*$/) next
+      sub(/^[[:space:]]*export[[:space:]]+/, "", line)
+      eq = index(line, "=")
+      if (eq == 0) next
+      k = substr(line, 1, eq - 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+      if (k != key) next
+      v = substr(line, eq + 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+      if (length(v) >= 2) {
+        q = substr(v, 1, 1)
+        last = substr(v, length(v), 1)
+        if ((q == "\"" || q == "'\''") && last == q) {
+          v = substr(v, 2, length(v) - 2)
+        }
+      }
+      print v
+      exit
+    }
+  ' "$file"
+}
+
+# Prepara o .env do frontend do Pré-Matrícula.
+# O Vite grava VITE_* no HTML/JS no yarn build. O arquivo real fica fora do Git
+# e entra no build da imagem como secret BuildKit (id=pmd_env).
+prepare_pmd_dotenv() {
+  pmd_dir="$1"
+  env_file="$pmd_dir/.env"
+  example="$pmd_dir/.env.example"
+
+  if [ ! -f "$env_file" ] && [ -f "$example" ]; then
+    cp "$example" "$env_file"
+  fi
+  if [ ! -f "$env_file" ]; then
+    : > "$env_file"
+  fi
+
+  secret=""
+  if [ -s /run/secrets/pmd_env ]; then
+    secret=/run/secrets/pmd_env
+    echo ">> Pré-Matrícula: aplicando secret BuildKit pmd_env"
+  elif [ -n "${PMD_ENV_FILE:-}" ] && [ -s "${PMD_ENV_FILE}" ]; then
+    secret="$PMD_ENV_FILE"
+    echo ">> Pré-Matrícula: aplicando PMD_ENV_FILE=${PMD_ENV_FILE}"
+  fi
+
+  if [ -n "$secret" ]; then
+    overlay_env_assignments "$secret" "$env_file"
+  fi
+
+  for key in \
+    VITE_GOOGLE_API_KEY \
+    VITE_FROALA_KEY \
+    VITE_GOOGLE_ANALYTICS \
+    VITE_GOOGLE_TAG_MANAGER \
+    VITE_HONEYBADGER_KEY \
+    VITE_AMBIENT_MODE \
+    VITE_BASE \
+    VITE_BASE_URL
+  do
+    val=$(eval "printf '%s' \"\${$key:-}\"")
+    if [ -n "$val" ]; then
+      upsert_env_assignment "$env_file" "$key" "$val"
+    fi
+  done
+
+  google_key=$(env_file_value "$env_file" VITE_GOOGLE_API_KEY || true)
+  froala_key=$(env_file_value "$env_file" VITE_FROALA_KEY || true)
+  if [ -z "$google_key" ]; then
+    echo ">> AVISO: VITE_GOOGLE_API_KEY vazia. O mapa do Pré-Matrícula vai subir sem chave." >&2
+    echo ">>        Crie docker/pmd.env a partir de docker/pmd.env.example e rode o build de novo." >&2
+  else
+    echo ">> Pré-Matrícula: VITE_GOOGLE_API_KEY definida (${#google_key} caracteres)"
+  fi
+  if [ -z "$froala_key" ]; then
+    echo ">> AVISO: VITE_FROALA_KEY vazia." >&2
+  else
+    echo ">> Pré-Matrícula: VITE_FROALA_KEY definida (${#froala_key} caracteres)"
+  fi
+}
+
+# No build da imagem o .env nao deve permanecer: as chaves ja foram para o dist.
+cleanup_pmd_dotenv_after_image_build() {
+  pmd_dir="$1"
+  if ! skip_db_steps; then
+    return 0
+  fi
+  if is_mountpoint "$pmd_dir"; then
+    return 0
+  fi
+  rm -f \
+    "$pmd_dir/.env" \
+    "$pmd_dir/.env.local" \
+    "$pmd_dir/.env.production" \
+    "$pmd_dir/.env.production.local"
+}
+
 skip_db_steps() {
   case "${IEDUCAR_SKIP_DB:-}" in
     1|true|TRUE|yes|YES) return 0 ;;
@@ -346,13 +494,11 @@ if [ "${ENABLE_PACKAGE_PRE_MATRICULA:-false}" = "true" ]; then
     "packages/portabilis/pre-matricula-digital" \
     "${PACKAGE_REF_PRE_MATRICULA:-}"
 
-  if [ -f "packages/portabilis/pre-matricula-digital/.env.example" ]; then
-    cp "packages/portabilis/pre-matricula-digital/.env.example" \
-      "packages/portabilis/pre-matricula-digital/.env"
-  fi
+  prepare_pmd_dotenv "packages/portabilis/pre-matricula-digital"
 
   yarn --cwd packages/portabilis/pre-matricula-digital install
   yarn --cwd packages/portabilis/pre-matricula-digital build --base=/vendor/pre-matricula-digital/
+  cleanup_pmd_dotenv_after_image_build "packages/portabilis/pre-matricula-digital"
   installed_any_package=1
 fi
 

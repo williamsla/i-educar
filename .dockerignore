@@ -14,5 +14,6 @@ backup
 *.zip
 .env
 .env.*
+docker/pmd.env
 docker-compose*.yml
 docs
