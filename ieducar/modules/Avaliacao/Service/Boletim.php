@@ -8,6 +8,7 @@ use App\Models\LegacyRegistration;
 use App\Models\LegacySchoolGradeDiscipline;
 use App\Models\LegacyStudentAbsence;
 use App\Services\CyclicRegimeService;
+use App\Services\Evaluation\AnnualConceptualEvaluation;
 use App\Services\StageScoreCalculationService;
 use App\Services\StudentAbsenceService;
 use iEducar\Modules\Enrollments\Exceptions\StudentNotEnrolledInSchoolClass;
@@ -916,6 +917,38 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
     }
 
     /**
+     * Conceitual anual: o conceito de uma etapa já encerra a avaliação do
+     * componente. A promoção ainda depende dos demais critérios.
+     */
+    private function conceitoAnualEncerraComEtapa($etapa, $componenteId = null): bool
+    {
+        if (!is_numeric($etapa) || (int) $etapa < 1) {
+            return false;
+        }
+
+        return $this->conceitoAnualEncerraAvaliacao($componenteId);
+    }
+
+    private function conceitoAnualEncerraAvaliacao($componenteId = null): bool
+    {
+        if (!AnnualConceptualEvaluation::enabled()) {
+            return false;
+        }
+
+        $tipoNota = (int) $this->getRegraAvaliacaoTipoNota();
+
+        if ($tipoNota === RegraAvaliacao_Model_Nota_TipoValor::CONCEITUAL) {
+            return true;
+        }
+
+        if ($tipoNota !== RegraAvaliacao_Model_Nota_TipoValor::NUMERICACONCEITUAL || $componenteId === null) {
+            return false;
+        }
+
+        return $this->componenteUsaNotaConceitual($componenteId);
+    }
+
+    /**
      * Etapa que encerra o componente: recuperação, quando houver nota,
      * ou a maior etapa numérica lançada. A última chave do array não serve,
      * porque a ordem textual pode deixar uma etapa anterior por último.
@@ -1089,16 +1122,18 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
             }
 
             $etapa = $mediaGeral->etapa;
+            $conceitoAnualEncerra = $this->conceitoAnualEncerraComEtapa($etapa);
+            $etapaEncerraAvaliacao = $etapa == $this->getOption('etapas') || $conceitoAnualEncerra;
 
-            if ($etapa == $this->getOption('etapas') && $media < $this->getRegraAvaliacaoMedia() && $this->hasRegraAvaliacaoFormulaRecuperacao()) {
+            if ($etapaEncerraAvaliacao && $media < $this->getRegraAvaliacaoMedia() && $this->hasRegraAvaliacaoFormulaRecuperacao()) {
                 $situacaoGeral = App_Model_MatriculaSituacao::EM_EXAME;
-            } elseif ($etapa == $this->getOption('etapas') && $media < $this->getRegraAvaliacaoMedia()) {
+            } elseif ($etapaEncerraAvaliacao && $media < $this->getRegraAvaliacaoMedia()) {
                 $situacaoGeral = App_Model_MatriculaSituacao::REPROVADO;
             } elseif ($etapa == 'Rc' && $media < $this->getRegraAvaliacaoMediaRecuperacao()) {
                 $situacaoGeral = $this->getRegraAvaliacaoAprovarPelaFrequenciaAposExame() ? App_Model_MatriculaSituacao::APROVADO_APOS_EXAME : App_Model_MatriculaSituacao::REPROVADO;
             } elseif ($etapa == 'Rc' && $media >= $this->getRegraAvaliacaoMediaRecuperacao() && $this->hasRegraAvaliacaoFormulaRecuperacao()) {
                 $situacaoGeral = App_Model_MatriculaSituacao::APROVADO_APOS_EXAME;
-            } elseif ($etapa < $this->getOption('etapas') && $etapa != 'Rc') {
+            } elseif ($etapa < $this->getOption('etapas') && $etapa != 'Rc' && !$conceitoAnualEncerra) {
                 $situacaoGeral = App_Model_MatriculaSituacao::EM_ANDAMENTO;
             } else {
                 $situacaoGeral = App_Model_MatriculaSituacao::APROVADO;
@@ -1178,7 +1213,7 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
                     $etapa = 0;
                 }
 
-                if ($this->etapaEhAnterior($etapa, $lastStage)) {
+                if ($this->etapaEhAnterior($etapa, $lastStage) && !$this->conceitoAnualEncerraComEtapa($etapa, $id)) {
                     $situacao->componentesCurriculares[$id]->situacao = App_Model_MatriculaSituacao::EM_ANDAMENTO;
                     $situacaoGeral = App_Model_MatriculaSituacao::EM_ANDAMENTO;
                 } else {
@@ -1197,7 +1232,9 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
                 $permiteSituacaoEmExame = false;
             }
 
-            if ($this->mesmaEtapa($etapa, $lastStage) && $media < $this->getRegraAvaliacaoMedia() && $this->hasRegraAvaliacaoFormulaRecuperacao() && $permiteSituacaoEmExame) {
+            $etapaEncerraAvaliacao = $this->mesmaEtapa($etapa, $lastStage) || $this->conceitoAnualEncerraComEtapa($etapa, $id);
+
+            if ($etapaEncerraAvaliacao && $media < $this->getRegraAvaliacaoMedia() && $this->hasRegraAvaliacaoFormulaRecuperacao() && $permiteSituacaoEmExame) {
                 // lets make some changes here >:)
                 $situacao->componentesCurriculares[$id]->situacao = App_Model_MatriculaSituacao::EM_EXAME;
                 $componentesEmExame++;
@@ -1211,7 +1248,7 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
                         }
                     }
                 }
-            } elseif ($this->mesmaEtapa($etapa, $lastStage) && $media < $this->getRegraAvaliacaoMedia()) {
+            } elseif ($etapaEncerraAvaliacao && $media < $this->getRegraAvaliacaoMedia()) {
                 if ($this->exibeSituacao($id)) {
                     $qtdComponenteReprovado++;
                 }
@@ -1227,7 +1264,7 @@ class Avaliacao_Service_Boletim implements CoreExt_Configurable
                 && $this->hasRegraAvaliacaoFormulaRecuperacao()
             ) {
                 $situacao->componentesCurriculares[$id]->situacao = App_Model_MatriculaSituacao::APROVADO_APOS_EXAME;
-            } elseif ($this->etapaEhAnterior($etapa, $lastStage) && !in_array($id, $disciplinasNaoReprovativas)) {
+            } elseif ($this->etapaEhAnterior($etapa, $lastStage) && !$this->conceitoAnualEncerraComEtapa($etapa, $id) && !in_array($id, $disciplinasNaoReprovativas)) {
                 $situacao->componentesCurriculares[$id]->situacao = App_Model_MatriculaSituacao::EM_ANDAMENTO;
             } else {
                 $situacao->componentesCurriculares[$id]->situacao = App_Model_MatriculaSituacao::APROVADO;

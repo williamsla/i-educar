@@ -205,4 +205,10 @@ return [
 
     'nickname' => 'ieducar',
 
+    /*
+    | Avaliação conceitual anual do município. Com ANNUAL_CONCEPT=1, a série
+    | conceitual pode ser promovida depois de um conceito em uma etapa.
+    */
+    'annual_concept' => env('ANNUAL_CONCEPT', false),
+
 ];
