@@ -17,6 +17,11 @@ class RegraController extends ApiCoreController
         return $this->validatesPresenceOf('instituicao_id');
     }
 
+    protected function canGetFormulasMedia()
+    {
+        return $this->validatesPresenceOf('instituicao_id');
+    }
+
     protected function canGetRegraSerie()
     {
         return $this->validatesPresenceOf('serie_id') &&
@@ -113,6 +118,7 @@ class RegraController extends ApiCoreController
                         rar.etapas_recuperadas,
                         rar.media,
                         rar.nota_maxima,
+                        rar.substitui_menor_nota,
                         rar.updated_at,
                         null as deleted_at
                     FROM modules.regra_avaliacao_recuperacao rar
@@ -132,6 +138,7 @@ class RegraController extends ApiCoreController
                         rar.etapas_recuperadas,
                         rar.media,
                         rar.nota_maxima,
+                        rar.substitui_menor_nota,
                         rar.updated_at,
                         rar.deleted_at
                     FROM modules.regra_avaliacao_recuperacao_excluidos rar
@@ -146,7 +153,7 @@ class RegraController extends ApiCoreController
             $regrasRecuperacao = $this->fetchPreparedQuery($sql, $params);
             $regrasRecuperacao = Portabilis_Array_Utils::filterSet($regrasRecuperacao, [
                 'id', 'regra_avaliacao_id', 'descricao', 'etapas_recuperadas',
-                'media', 'nota_maxima', 'updated_at', 'deleted_at',
+                'media', 'nota_maxima', 'substitui_menor_nota', 'updated_at', 'deleted_at',
             ]);
 
             foreach ($regrasRecuperacao as &$regra) {
@@ -155,6 +162,34 @@ class RegraController extends ApiCoreController
 
             return [
                 'regras-recuperacao' => $regrasRecuperacao,
+            ];
+        }
+    }
+
+    protected function getFormulasMedia()
+    {
+        if ($this->canGetFormulasMedia()) {
+            $instituicaoId = $this->getRequest()->instituicao_id;
+
+            $sql = '
+                SELECT
+                    id,
+                    nome,
+                    formula_media,
+                    tipo_formula,
+                    substitui_menor_nota_rc
+                FROM modules.formula_media
+                WHERE instituicao_id = $1
+                ORDER BY id
+            ';
+
+            $formulas = $this->fetchPreparedQuery($sql, [$instituicaoId]);
+            $formulas = Portabilis_Array_Utils::filterSet($formulas, [
+                'id', 'nome', 'formula_media', 'tipo_formula', 'substitui_menor_nota_rc',
+            ]);
+
+            return [
+                'formulas-media' => $formulas,
             ];
         }
     }
@@ -189,8 +224,19 @@ class RegraController extends ApiCoreController
                   ra.nota_maxima_exame_final AS nota_maxima_exame,
                   ra.regra_diferenciada_id,
                   ra.updated_at,
-                  ra.media
+                  ra.media,
+                  ra.formula_media_id,
+                  ra.formula_recuperacao_id,
+                  fm.formula_media AS formula_media,
+                  fr.formula_media AS formula_recuperacao,
+                  fr.substitui_menor_nota_rc AS substitui_menor_nota_rc
               FROM modules.regra_avaliacao ra
+              LEFT JOIN modules.formula_media fm
+                  ON fm.id = ra.formula_media_id
+                 AND fm.instituicao_id = ra.instituicao_id
+              LEFT JOIN modules.formula_media fr
+                  ON fr.id = ra.formula_recuperacao_id
+                 AND fr.instituicao_id = ra.instituicao_id
               WHERE true
                   AND ra.instituicao_id = $1 '. $where . '
               ORDER BY
@@ -205,7 +251,9 @@ class RegraController extends ApiCoreController
                 'tipo_nota', 'tipo_presenca', 'parecer_descritivo',
                 'tipo_recuperacao', 'media_recuperacao_paralela', 'nota_maxima_geral',
                 'nota_maxima_exame', 'updated_at', 'regra_diferenciada_id',
-                'tipo_calculo_recuperacao_paralela', 'media'
+                'tipo_calculo_recuperacao_paralela', 'media',
+                'formula_media_id', 'formula_recuperacao_id',
+                'formula_media', 'formula_recuperacao', 'substitui_menor_nota_rc'
             ];
 
             $_regras = Portabilis_Array_Utils::filterSet($_regras, $attrs);
@@ -319,6 +367,8 @@ class RegraController extends ApiCoreController
             $this->appendResponse($this->getRegras());
         } elseif ($this->isRequestFor('get', 'regras-recuperacao')) {
             $this->appendResponse($this->getRegrasRecuperacao());
+        } elseif ($this->isRequestFor('get', 'formulas-media')) {
+            $this->appendResponse($this->getFormulasMedia());
         } elseif ($this->isRequestFor('get', 'regra-serie')) {
             $this->appendResponse($this->getRegraSerie());
         } elseif ($this->isRequestFor('get', 'regra-serie-ano')) {
