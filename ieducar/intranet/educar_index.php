@@ -58,6 +58,11 @@ return new class
             $itemDistorcaoIdadeSerie = '<li><a href="/module/Reports/AgeDistortionInSerie" style="text-decoration: none; color: inherit; display: block;"><span class="item-bullet">•</span> Distorção idade/série</a></li>';
         }
 
+        $itemHistoricoPendente = '';
+        if ($this->perfilPodeVerProcesso($user, 19992058)) {
+            $itemHistoricoPendente = '<li><a href="/module/Reports/StudentsPendingSchoolHistory" style="text-decoration: none; color: inherit; display: block;"><span class="item-bullet">•</span> Histórico pendente ou cursando</a></li>';
+        }
+
         return '
                 <link rel="stylesheet" href="' . Asset::get('/intranet/styles/educar_index.css') . '">
                 
@@ -418,6 +423,7 @@ return new class
                                     <li><a href="/module/Reports/EnrollmentQuantitativeMap" style="text-decoration: none; color: inherit; display: block;"><span class="item-bullet">•</span> Quantitativo de matrículas</a></li>
                                     ' . $itemTaxaFrequenciaPorSerie . '
                                     ' . $itemDistorcaoIdadeSerie . '
+                                    ' . $itemHistoricoPendente . '
                                     <li><a href="/module/Reports/EthnicRacial" style="text-decoration: none; color: inherit; display: block;"><span class="item-bullet">•</span> Étnico-Racial</a></li>
                                 </ul>
                             </div>
