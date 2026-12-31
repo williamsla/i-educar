@@ -103,16 +103,21 @@ class StudentScoreController extends Controller
 
         $request->validate([
             'registration_id' => 'required|integer',
-            'discipline_id' => 'required|integer',
+            'discipline_id' => 'nullable|integer',
             'school_class_id' => 'nullable|integer',
         ]);
 
         try {
-            $scores = $this->studentScoreService->getStudentScoresByDiscipline(
-                $request->registration_id,
-                $request->discipline_id,
-                $request->school_class_id
-            );
+            $scores = $request->filled('discipline_id')
+                ? $this->studentScoreService->getStudentScoresByDiscipline(
+                    $request->registration_id,
+                    $request->discipline_id,
+                    $request->school_class_id
+                )
+                : $this->studentScoreService->getStudentScoresByRegistration(
+                    $request->registration_id,
+                    $request->school_class_id
+                );
 
             return response()->json([
                 'message' => 'Notas recuperadas com sucesso.',

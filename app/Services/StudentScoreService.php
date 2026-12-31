@@ -88,6 +88,44 @@ class StudentScoreService
      */
     public function getStudentScoresByDiscipline(int $registrationId, int $disciplineId, ?int $schoolClassId = null): array
     {
+        $notasComponentes = $this->boletimScores($registrationId, $schoolClassId, $disciplineId);
+
+        if (!isset($notasComponentes[$disciplineId])) {
+            return [];
+        }
+
+        return $this->formatStageScores($notasComponentes[$disciplineId]);
+    }
+
+    /**
+     * Todas as disciplinas da matrícula, com as notas de cada etapa.
+     * O boletim já carrega os componentes juntos; o relatório deixa de
+     * repetir essa carga uma vez por disciplina.
+     *
+     * @return array<int, array{discipline_id: int, stages: array}>
+     * @throws Exception
+     */
+    public function getStudentScoresByRegistration(int $registrationId, ?int $schoolClassId = null): array
+    {
+        $notasComponentes = $this->boletimScores($registrationId, $schoolClassId);
+        $scores = [];
+
+        foreach ($notasComponentes as $disciplineId => $notas) {
+            $scores[] = [
+                'discipline_id' => (int) $disciplineId,
+                'stages' => $this->formatStageScores($notas),
+            ];
+        }
+
+        return $scores;
+    }
+
+    /**
+     * @return array<int, array>
+     * @throws Exception
+     */
+    private function boletimScores(int $registrationId, ?int $schoolClassId, ?int $disciplineId = null): array
+    {
         $registration = LegacyRegistration::findOrFail($registrationId);
 
         if (!$schoolClassId) {
@@ -106,20 +144,29 @@ class StudentScoreService
         $params = [
             'matricula' => $registrationId,
             'usuario' => auth()->id() ?? 1,
-            'componenteCurricularId' => $disciplineId,
             'turmaId' => $schoolClassId,
         ];
+
+        if ($disciplineId) {
+            $params['componenteCurricularId'] = $disciplineId;
+        }
 
         $boletimService = new Avaliacao_Service_Boletim($params);
         $notasComponentes = $boletimService->getNotasComponentes();
 
-        if (!isset($notasComponentes[$disciplineId])) {
-            return [];
-        }
+        return is_array($notasComponentes) ? $notasComponentes : [];
+    }
 
-        $notas = [];
-        foreach ($notasComponentes[$disciplineId] as $nota) {
-            $notas[] = [
+    /**
+     * @param array $notas
+     * @return array<int, array>
+     */
+    private function formatStageScores($notas): array
+    {
+        $formatted = [];
+
+        foreach ($notas as $nota) {
+            $formatted[] = [
                 'stage' => $nota->etapa,
                 'score' => $nota->nota ? str_replace(',', '.', urldecode($nota->nota)) : null,
                 'original_score' => $nota->notaOriginal ? str_replace(',', '.', urldecode($nota->notaOriginal)) : null,
@@ -128,7 +175,7 @@ class StudentScoreService
             ];
         }
 
-        return $notas;
+        return $formatted;
     }
 
     /**
